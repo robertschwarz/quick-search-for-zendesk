@@ -18,6 +18,7 @@ Zendesk's new UI ships its own Cmd/Ctrl+K shortcut, but the listener is bound on
 
 ## Constraints (Hard)
 
+- **Public repo, public commits.** This repo is open source. Code, comments, planning docs, commit messages, and PR descriptions all ship publicly. **Never** include personal email addresses, real tenant subdomains, API keys/tokens, real record names or IDs, internal links, or local filesystem paths in anything you write here. Use placeholders (`your-tenant.zendesk.com`, `<TOKEN>`, `<id>`, "a live tenant"). Applies to humans and AI assistants alike.
 - **Vanilla JS + CSS only.** No TypeScript, no Preact, no Tailwind, no npm modules, no CDNs, no build step.
 - **No tracking, no analytics, no telemetry, no network calls** at runtime.
 - **Tiny.** Target under ~400 LOC of source across all files.
