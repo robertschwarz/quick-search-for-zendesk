@@ -1,0 +1,507 @@
+[
+  {
+    "label": "Subscription",
+    "url": "/admin/account/billing/subscription",
+    "section": "Account › Billing"
+  },
+  {
+    "label": "Contacts",
+    "url": "/admin/account/billing/contacts",
+    "section": "Account › Billing"
+  },
+  {
+    "label": "Payment",
+    "url": "/admin/account/billing/payment",
+    "section": "Account › Billing"
+  },
+  {
+    "label": "Invoices",
+    "url": "/admin/account/billing/invoices",
+    "section": "Account › Billing"
+  },
+  {
+    "label": "More products",
+    "url": "/admin/account/billing/more-products",
+    "section": "Account › Billing"
+  },
+  {
+    "label": "Summary",
+    "url": "/admin/account/usage/summary",
+    "section": "Account › Usage"
+  },
+  {
+    "label": "Storage",
+    "url": "/admin/account/usage/storage",
+    "section": "Account › Usage"
+  },
+  {
+    "label": "API",
+    "url": "/admin/account/usage/api",
+    "section": "Account › Usage"
+  },
+  {
+    "label": "Automated resolutions",
+    "url": "/admin/account/usage/automated-resolutions",
+    "section": "Account › Usage"
+  },
+  {
+    "label": "Overage",
+    "url": "/admin/account/usage/overage",
+    "section": "Account › Usage"
+  },
+  {
+    "label": "Security overview",
+    "url": "/admin/account/security/overview",
+    "section": "Account › Security"
+  },
+  {
+    "label": "Team member authentication",
+    "url": "/admin/account/security/team_members",
+    "section": "Account › Security"
+  },
+  {
+    "label": "End user authentication",
+    "url": "/admin/account/security/end_users",
+    "section": "Account › Security"
+  },
+  {
+    "label": "Single sign-on",
+    "url": "/admin/account/security/sso",
+    "section": "Account › Security"
+  },
+  {
+    "label": "Deletion schedules",
+    "url": "/admin/account/security/deletion_schedules",
+    "section": "Account › Security"
+  },
+  {
+    "label": "Security documents",
+    "url": "/admin/account/security/security_documents",
+    "section": "Account › Security"
+  },
+  {
+    "label": "Advanced",
+    "url": "/admin/account/security/advanced",
+    "section": "Account › Security"
+  },
+  {
+    "label": "More settings",
+    "url": "/admin/account/security/more",
+    "section": "Account › Security"
+  },
+  {
+    "label": "Brands",
+    "url": "/admin/account/brand_management/brands",
+    "section": "Account › Brand management"
+  },
+  {
+    "label": "Branding",
+    "url": "/admin/account/appearance/branding",
+    "section": "Account › Appearance"
+  },
+  {
+    "label": "Localization",
+    "url": "/admin/account/appearance/localization",
+    "section": "Account › Appearance"
+  },
+  {
+    "label": "Audit log",
+    "url": "/admin/account/logs/audit-log",
+    "section": "Account › Logs"
+  },
+  {
+    "label": "Inspection",
+    "url": "/admin/account/configuration-management/inspection",
+    "section": "Account › Sandbox"
+  },
+  {
+    "label": "Snapshots",
+    "url": "/admin/account/configuration-management/snapshots",
+    "section": "Account › Sandbox"
+  },
+  {
+    "label": "Compare snapshots",
+    "url": "/admin/account/configuration-management/compare-snapshots",
+    "section": "Account › Sandbox"
+  },
+  {
+    "label": "Deployments",
+    "url": "/admin/account/configuration-management/deployments",
+    "section": "Account › Sandbox"
+  },
+  {
+    "label": "Environments",
+    "url": "/admin/account/sandbox/environments",
+    "section": "Account › Sandbox"
+  },
+  {
+    "label": "Forms and agreements",
+    "url": "/admin/account/forms-and-agreements/forms-and-agreements",
+    "section": "Account › Forms and agreements"
+  },
+  {
+    "label": "Team members",
+    "url": "/admin/people/team/members",
+    "section": "People › Team"
+  },
+  {
+    "label": "Roles",
+    "url": "/admin/people/team/roles",
+    "section": "People › Team"
+  },
+  {
+    "label": "Groups",
+    "url": "/admin/people/team/groups",
+    "section": "People › Team"
+  },
+  {
+    "label": "User fields",
+    "url": "/admin/people/configuration/user_fields",
+    "section": "People › Configuration"
+  },
+  {
+    "label": "Organization fields",
+    "url": "/admin/people/configuration/organization_fields",
+    "section": "People › Configuration"
+  },
+  {
+    "label": "Events",
+    "url": "/admin/people/configuration/events",
+    "section": "People › Configuration"
+  },
+  {
+    "label": "Profiles",
+    "url": "/admin/people/configuration/profiles",
+    "section": "People › Configuration"
+  },
+  {
+    "label": "End users",
+    "url": "/admin/people/configuration/settings",
+    "section": "People › Configuration"
+  },
+  {
+    "label": "Tags",
+    "url": "/admin/people/configuration/tags",
+    "section": "People › Configuration"
+  },
+  {
+    "label": "Import users",
+    "url": "/admin/people/bulk_actions/import-users",
+    "section": "People › Bulk actions"
+  },
+  {
+    "label": "Import organizations",
+    "url": "/admin/people/bulk_actions/import-organizations",
+    "section": "People › Bulk actions"
+  },
+  {
+    "label": "Deleted users",
+    "url": "/admin/people/deleted-users/deleted-users",
+    "section": "People › Deleted users"
+  },
+  {
+    "label": "Banned IP addresses",
+    "url": "/admin/people/restrictions/ip-bans",
+    "section": "People › Restrictions"
+  },
+  {
+    "label": "Messaging",
+    "url": "/admin/channels/messaging_and_social/channels_list",
+    "section": "Channels › Messaging and social"
+  },
+  {
+    "label": "Proactive messages",
+    "url": "/admin/channels/messaging_and_social/proactive-messages",
+    "section": "Channels › Messaging and social"
+  },
+  {
+    "label": "Text",
+    "url": "/admin/channels/messaging_and_social/text",
+    "section": "Channels › Messaging and social"
+  },
+  {
+    "label": "Facebook Pages",
+    "url": "/admin/channels/messaging_and_social/facebook-pages",
+    "section": "Channels › Messaging and social"
+  },
+  {
+    "label": "X Corp accounts",
+    "url": "/admin/channels/messaging_and_social/twitter-accounts",
+    "section": "Channels › Messaging and social"
+  },
+  {
+    "label": "Talk",
+    "url": "/admin/channels/talk_and_email/talk",
+    "section": "Channels › Talk and email"
+  },
+  {
+    "label": "Email",
+    "url": "/admin/channels/talk_and_email/email",
+    "section": "Channels › Talk and email"
+  },
+  {
+    "label": "Web Widget",
+    "url": "/admin/channels/classic/web-widget",
+    "section": "Channels › Classic"
+  },
+  {
+    "label": "Mobile SDK",
+    "url": "/admin/channels/classic/mobile_sdk",
+    "section": "Channels › Classic"
+  },
+  {
+    "label": "AI agents",
+    "url": "/admin/ai/ai-agents/ai-agents",
+    "section": "AI › AI agents"
+  },
+  {
+    "label": "Knowledge",
+    "url": "/admin/ai/knowledge",
+    "section": "AI › Knowledge"
+  },
+  {
+    "label": "Agent Workspace",
+    "url": "/admin/workspaces/agent-workspace/setup",
+    "section": "Workspaces › Agent tools"
+  },
+  {
+    "label": "Views",
+    "url": "/admin/workspaces/agent-workspace/views",
+    "section": "Workspaces › Agent tools"
+  },
+  {
+    "label": "Macros",
+    "url": "/admin/workspaces/agent-workspace/macros",
+    "section": "Workspaces › Agent tools"
+  },
+  {
+    "label": "Dynamic content",
+    "url": "/admin/workspaces/agent-workspace/dynamic_content",
+    "section": "Workspaces › Agent tools"
+  },
+  {
+    "label": "Cards",
+    "url": "/admin/workspaces/agent-workspace/cards",
+    "section": "Workspaces › Agent tools"
+  },
+  {
+    "label": "Layouts",
+    "url": "/admin/workspaces/agent-workspace/layouts",
+    "section": "Workspaces › Agent tools"
+  },
+  {
+    "label": "Contextual workspaces",
+    "url": "/admin/workspaces/agent-workspace/contextual-workspaces",
+    "section": "Workspaces › Agent tools"
+  },
+  {
+    "label": "Agent interface",
+    "url": "/admin/workspaces/agent-workspace/agent-interface",
+    "section": "Workspaces › Agent tools"
+  },
+  {
+    "label": "Context panel",
+    "url": "/admin/workspaces/agent-workspace/context_panel",
+    "section": "Workspaces › Agent tools"
+  },
+  {
+    "label": "Forms",
+    "url": "/admin/objects-rules/tickets/ticket-forms",
+    "section": "Objects and rules › Tickets"
+  },
+  {
+    "label": "Fields",
+    "url": "/admin/objects-rules/tickets/ticket-fields",
+    "section": "Objects and rules › Tickets"
+  },
+  {
+    "label": "Tags",
+    "url": "/admin/objects-rules/tickets/tags",
+    "section": "Objects and rules › Tickets"
+  },
+  {
+    "label": "Ticket statuses",
+    "url": "/admin/objects-rules/tickets/ticket_statuses",
+    "section": "Objects and rules › Tickets"
+  },
+  {
+    "label": "Settings",
+    "url": "/admin/objects-rules/tickets/ticket-settings",
+    "section": "Objects and rules › Tickets"
+  },
+  {
+    "label": "Sharing",
+    "url": "/admin/objects-rules/tickets/ticket-sharing",
+    "section": "Objects and rules › Tickets"
+  },
+  {
+    "label": "Objects",
+    "url": "/admin/objects-rules/custom-objects/objects",
+    "section": "Objects and rules › Custom objects"
+  },
+  {
+    "label": "Legacy objects",
+    "url": "/admin/objects-rules/custom-objects/legacy-objects",
+    "section": "Objects and rules › Custom objects"
+  },
+  {
+    "label": "Relationships",
+    "url": "/admin/objects-rules/custom-objects/relationships",
+    "section": "Objects and rules › Custom objects"
+  },
+  {
+    "label": "Routing configuration",
+    "url": "/admin/objects-rules/omnichannel-routing/routing-configuration",
+    "section": "Objects and rules › Omnichannel routing"
+  },
+  {
+    "label": "Queues",
+    "url": "/admin/objects-rules/omnichannel-routing/queues",
+    "section": "Objects and rules › Omnichannel routing"
+  },
+  {
+    "label": "Capacity rules",
+    "url": "/admin/objects-rules/omnichannel-routing/capacity_rules",
+    "section": "Objects and rules › Omnichannel routing"
+  },
+  {
+    "label": "Agent statuses",
+    "url": "/admin/objects-rules/omnichannel-routing/agent_statuses",
+    "section": "Objects and rules › Omnichannel routing"
+  },
+  {
+    "label": "Status timeout",
+    "url": "/admin/objects-rules/omnichannel-routing/status-timeout",
+    "section": "Objects and rules › Omnichannel routing"
+  },
+  {
+    "label": "Triggers",
+    "url": "/admin/objects-rules/rules/triggers",
+    "section": "Objects and rules › Business rules"
+  },
+  {
+    "label": "Messaging triggers",
+    "url": "/admin/objects-rules/rules/messaging-triggers",
+    "section": "Objects and rules › Business rules"
+  },
+  {
+    "label": "Messaging goals",
+    "url": "/admin/objects-rules/rules/messaging-goals",
+    "section": "Objects and rules › Business rules"
+  },
+  {
+    "label": "Automations",
+    "url": "/admin/objects-rules/rules/automations",
+    "section": "Objects and rules › Business rules"
+  },
+  {
+    "label": "Skills",
+    "url": "/admin/objects-rules/rules/skills",
+    "section": "Objects and rules › Business rules"
+  },
+  {
+    "label": "Service level agreements",
+    "url": "/admin/objects-rules/rules/slas",
+    "section": "Objects and rules › Business rules"
+  },
+  {
+    "label": "Schedules",
+    "url": "/admin/objects-rules/rules/schedules",
+    "section": "Objects and rules › Business rules"
+  },
+  {
+    "label": "Customer satisfaction",
+    "url": "/admin/objects-rules/rules/csat",
+    "section": "Objects and rules › Business rules"
+  },
+  {
+    "label": "Rule analysis",
+    "url": "/admin/objects-rules/rules/rule-analysis",
+    "section": "Objects and rules › Business rules"
+  },
+  {
+    "label": "Data importer",
+    "url": "/admin/objects-rules/tools/data-importer",
+    "section": "Objects and rules › Tools"
+  },
+  {
+    "label": "Zendesk Support apps",
+    "url": "/admin/apps-integrations/apps/support-apps",
+    "section": "Apps and integrations › Apps"
+  },
+  {
+    "label": "Channel apps",
+    "url": "/admin/apps-integrations/apps/channel-apps",
+    "section": "Apps and integrations › Apps"
+  },
+  {
+    "label": "App builder",
+    "url": "/admin/apps-integrations/apps/app-builder",
+    "section": "Apps and integrations › Apps"
+  },
+  {
+    "label": "Integrations",
+    "url": "/admin/apps-integrations/integrations",
+    "section": "Apps and integrations › Integrations"
+  },
+  {
+    "label": "Logs",
+    "url": "/admin/apps-integrations/integrations/logs",
+    "section": "Apps and integrations › Integrations"
+  },
+  {
+    "label": "Custom actions",
+    "url": "/admin/apps-integrations/actions/actions",
+    "section": "Apps and integrations › Actions"
+  },
+  {
+    "label": "Action flows",
+    "url": "/admin/apps-integrations/actions/action-flows",
+    "section": "Apps and integrations › Actions"
+  },
+  {
+    "label": "API configuration",
+    "url": "/admin/apps-integrations/apis/api-configuration",
+    "section": "Apps and integrations › APIs"
+  },
+  {
+    "label": "API tokens",
+    "url": "/admin/apps-integrations/apis/api-tokens",
+    "section": "Apps and integrations › APIs"
+  },
+  {
+    "label": "OAuth clients",
+    "url": "/admin/apps-integrations/apis/oauth-clients",
+    "section": "Apps and integrations › APIs"
+  },
+  {
+    "label": "External OAuth clients",
+    "url": "/admin/apps-integrations/apis/external-oauth-clients",
+    "section": "Apps and integrations › APIs"
+  },
+  {
+    "label": "API analytics",
+    "url": "/admin/apps-integrations/apis/api-analytics",
+    "section": "Apps and integrations › APIs"
+  },
+  {
+    "label": "Connections",
+    "url": "/admin/apps-integrations/connections/connections",
+    "section": "Apps and integrations › Connections"
+  },
+  {
+    "label": "OAuth Clients",
+    "url": "/admin/apps-integrations/connections/oauth-clients",
+    "section": "Apps and integrations › Connections"
+  },
+  {
+    "label": "Targets",
+    "url": "/admin/apps-integrations/targets/targets",
+    "section": "Apps and integrations › Targets"
+  },
+  {
+    "label": "Webhooks",
+    "url": "/admin/apps-integrations/webhooks/webhooks",
+    "section": "Apps and integrations › Webhooks"
+  }
+]

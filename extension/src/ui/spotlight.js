@@ -1,0 +1,877 @@
+// @ts-check
+"use strict";
+
+import { applyFilter, tokenize, entryMatchesAllTokens } from "../data/filter.js";
+import {
+  renderListbox,
+  renderBuildProgress,
+  renderObjectMeta,
+} from "./listbox.js";
+import { commitNavigation } from "./navigation.js";
+import { buildDialogElements } from "./dialog-dom.js";
+import { wireCombobox } from "./combobox.js";
+import { parseQuery } from "../data/object-search.js";
+import { findRoute, ROUTES } from "../data/object-routes.js";
+
+/**
+ * Spotlight controller — runs inside the extension-origin iframe.
+ *
+ * Two search modes:
+ *
+ *   - **Static** (no prefix in input): filters the bundled admin
+ *     index. The default mode, behaves exactly as v0.3.0 did.
+ *   - **Object** (`prefix:rest` where `prefix` is in
+ *     `src/data/object-routes.js`): filters a per-tenant cache held
+ *     in IndexedDB by the SW. Reads via `getObjectCache(prefix)`,
+ *     drives builds via `requestBuild(prefix)` /
+ *     `cancelBuild(prefix)`. Build progress/done/error events arrive
+ *     as `onCacheProgress` / `onCacheDone` / `onCacheError` calls
+ *     from the parent (`spotlight-app.js`).
+ *
+ * Mode-flip rules: the moment a recognized prefix is typed we switch
+ * to object mode for that prefix. Bare input → static mode. The two
+ * never blend results — `prefix:foo` searches *only* the trigger
+ * cache, never the admin index.
+ *
+ * State model (closure, never on `window`):
+ *   - `dialog`, `input`, `listbox` — DOM refs, populated lazily on
+ *     first open.
+ *   - `filtered` — current displayed entries (IndexEntry shape; for
+ *     object mode, synthesized from `{id, name}` rows by gluing in the
+ *     route's deep-link path and label as `section`).
+ *   - `highlight` — index into `filtered` for the active row.
+ *   - `objectCaches` — Map<prefix, {items, builtAt, count}>; the
+ *     last cache snapshot we read for each prefix the user has touched.
+ *     `"loading"` while an async read is in flight.
+ *   - `buildStates` — Map<prefix, {kind, soFar?, total?, message?}>;
+ *     non-empty entry means the prefix is currently building or has a
+ *     failed build the user hasn't acknowledged.
+ *
+ * Theme is supplied per-`open` rather than detected here — we are
+ * inside an iframe at extension origin and cannot read the host
+ * page's computed styles.
+ *
+ * Dialog dismissal posts `zas-dismiss` up to the parent so the parent
+ * can hide the iframe wrapper.
+ */
+
+/** @typedef {import("../data/index-loader.js").IndexEntry} IndexEntry */
+/** @typedef {import("../data/object-routes.js").ObjectRoute} ObjectRoute */
+/** @typedef {{ id: number, name: string }} ObjectRecord */
+/** @typedef {{ items: ObjectRecord[], builtAt: string | null, count: number }} CacheState */
+
+/**
+ * @typedef {Object} CreateOpts
+ * @property {IndexEntry[]} index
+ * @property {ReadonlyArray<IndexEntry>} prefixEntries
+ *   Discovery rows synthesized from `ROUTES` upstream. Surfaced in
+ *   static-mode results when the user has typed a query (hidden on
+ *   the empty list to avoid cluttering the cold open). Selecting one
+ *   autofills the input with `<entry.prefix>:` instead of navigating.
+ * @property {IndexEntry} buildAllEntry
+ *   Action row that kicks off a build of every cache. Pinned to the
+ *   top of static-mode results. The controller mutates its `section`
+ *   text in place to reflect build-all progress.
+ * @property {(prefix: string) => Promise<CacheState | null>} getObjectCache
+ * @property {() => Promise<Record<string, { builtAt: string | null, count: number }>>} getAllCacheMeta
+ *   One-shot read of every cached prefix's `{builtAt, count}` for the
+ *   active tenant. Used on dialog open to decide whether the build-all
+ *   utility row should read "Build all object caches" or "Rebuild all
+ *   object caches" + last-built age. Returning an empty object is
+ *   harmless (treated as "nothing built yet").
+ * @property {(prefix: string) => void} requestBuild
+ * @property {(prefix: string) => void} cancelBuild
+ */
+
+/**
+ * @typedef {Object} Spotlight
+ * @property {(theme: "dark" | "light") => void} open
+ * @property {() => void} close
+ * @property {() => void} refresh
+ *   Re-render the listbox against the current input value. Called
+ *   when the upstream static index changes (loadIndex resolves).
+ * @property {(prefix: string, soFar: number, total: number | null) => void} onCacheProgress
+ * @property {(prefix: string, builtAt: string | null, count: number, skipped: boolean) => void} onCacheDone
+ * @property {(prefix: string, message: string) => void} onCacheError
+ * @property {(currentIndex: number, totalRoutes: number, currentPrefix: string) => void} onBuildAllProgress
+ *   Called when the SW advances to the next route during a build-all.
+ * @property {() => void} onBuildAllDone
+ *   Called when the SW finishes the last route in a build-all.
+ */
+
+/**
+ * Build a spotlight controller bound to the given dependencies.
+ *
+ * `index` and the three callbacks are captured by closure. `index` is
+ * mutated externally (`spotlight-app.js` pushes when `loadIndex`
+ * resolves) — we always read it fresh during refilter, so updates are
+ * picked up automatically.
+ *
+ * @param {CreateOpts} opts
+ * @returns {Spotlight}
+ */
+export const createSpotlight = (opts) => {
+  const {
+    index,
+    prefixEntries,
+    buildAllEntry,
+    getObjectCache,
+    getAllCacheMeta,
+    requestBuild,
+    cancelBuild,
+  } = opts;
+
+  const idleSection = buildAllEntry.section;
+
+  /**
+   * Per-prefix `{builtAt, count}` snapshot for every route the
+   * spotlight knows about. Populated on every dialog open via
+   * `getAllCacheMeta()` and updated incrementally on `onCacheDone`.
+   * Used by `renderedBuildAllRow` to switch the row's label between
+   * "Build all object caches" and "Rebuild all object caches", and
+   * to render the most-recent-built timestamp on the right.
+   *
+   * Empty Map (no entries) is treated as "no caches exist" — equivalent
+   * to "the user has never built anything".
+   *
+   * @type {Map<string, { builtAt: string | null, count: number }>}
+   */
+  const allCacheMeta = new Map();
+
+  /**
+   * Build-all run state. `null` when idle; populated while a build-all
+   * is in flight so `renderStatic` can render the action row's
+   * subtitle as live progress ("Building 3/13: macros…") instead of
+   * the idle copy.
+   *
+   * @type {{ currentIndex: number, totalRoutes: number, currentPrefix: string } | null}
+   */
+  let buildAllState = null;
+
+  /** @type {HTMLDialogElement | null} */ let dialog = null;
+  /** @type {HTMLInputElement | null} */ let input = null;
+  /** @type {HTMLUListElement | null} */ let listbox = null;
+  /** @type {HTMLSpanElement | null} */ let ghostFiller = null;
+  /** @type {HTMLSpanElement | null} */ let ghostSuffix = null;
+  /** @type {IndexEntry[]} */ let filtered = [];
+  let highlight = 0;
+  let lastToggleAt = 0;
+
+  /**
+   * Currently-displayed prefix-autocomplete suggestion. Empty string
+   * means no suggestion is active (input is in object mode, has no
+   * matching prefix, or is empty). When non-empty, holds the full
+   * `<prefix>:` string that Tab would commit.
+   *
+   * @type {string}
+   */
+  let currentSuggestion = "";
+
+  /** @type {Map<string, CacheState | "loading">} */
+  const objectCaches = new Map();
+
+  /**
+   * @typedef {{ kind: "building", soFar: number, total: number | null }
+   *         | { kind: "error", message: string }} BuildState
+   */
+  /** @type {Map<string, BuildState>} */
+  const buildStates = new Map();
+
+  /**
+   * Close the dialog if it exists and is open. No-op otherwise.
+   * @returns {void}
+   */
+  const close = () => {
+    if (dialog !== null && dialog.open) dialog.close();
+  };
+
+  /**
+   * Commit row `i` from the current filtered view.
+   *
+   * Branches by row kind, in priority order:
+   *   - **Action row** (`entry.onActivate` set): invoke the callback;
+   *     dialog stays open so the user can watch progress and continue
+   *     interacting. Used by build prompts, retry buttons, and the
+   *     "build all caches" entrypoint.
+   *   - **Prefix-discovery row** (`entry.prefix` set): autofill the
+   *     input with `<prefix>:` and refilter; dialog stays open so the
+   *     user can keep typing.
+   *   - **Navigate row** (default): forward the path to the page-side
+   *     bridge, then close. Covers static admin entries and object
+   *     deep-links (the latter built upstream by `wrapObjectItem`).
+   *
+   * Out-of-range indices are silently ignored — the keymap can call
+   * this with stale data during rapid filtering.
+   *
+   * @param {number} i
+   * @param {{ newTab: boolean }} [navOpts]
+   * @returns {void}
+   */
+  const selectAt = (i, navOpts = { newTab: false }) => {
+    const entry = filtered[i];
+    if (entry === undefined) return;
+    if (entry.onActivate !== undefined) {
+      entry.onActivate();
+      return;
+    }
+    if (entry.prefix !== undefined && input !== null) {
+      input.value = entry.prefix + ":";
+      input.focus();
+      refilter(input.value);
+      return;
+    }
+    commitNavigation(entry, navOpts);
+    close();
+  };
+
+  /**
+   * Synthesize an `IndexEntry`-shaped row from an object record + its
+   * route. Lets the listbox renderer treat object and static results
+   * uniformly.
+   *
+   * @param {ObjectRecord} item
+   * @param {ObjectRoute} route
+   * @returns {IndexEntry}
+   */
+  const wrapObjectItem = (item, route) => ({
+    label: item.name,
+    url: route.deepLink(item.id),
+    section: route.label,
+  });
+
+  /**
+   * Filter object cache items by query (substring on name; exact on id
+   * when input is digits). Returns the wrapped IndexEntry-shaped list
+   * so the listbox renderer can consume it without knowing about the
+   * `{id, name}` shape.
+   *
+   * @param {ObjectRecord[]} items
+   * @param {string} query
+   * @param {ObjectRoute} route
+   * @returns {IndexEntry[]}
+   */
+  const filterObjectItems = (items, query, route) => {
+    const trimmed = query.trim();
+    if (trimmed.length === 0) return items.map((it) => wrapObjectItem(it, route));
+    if (/^\d+$/.test(trimmed)) {
+      const wantedId = Number(trimmed);
+      return items
+        .filter((it) => it.id === wantedId)
+        .map((it) => wrapObjectItem(it, route));
+    }
+    const tokens = tokenize(trimmed);
+    return items
+      .filter((it) =>
+        // Reuse the static-index AND-match logic by passing a
+        // structurally-compatible shape. Section is empty so only `name`
+        // contributes to the haystack.
+        entryMatchesAllTokens(
+          { label: it.name, url: "", section: "" },
+          tokens,
+        ),
+      )
+      .map((it) => wrapObjectItem(it, route));
+  };
+
+  /**
+   * Notify the parent that the dialog has been dismissed.
+   * @returns {void}
+   */
+  const notifyDismiss = () => {
+    window.parent.postMessage({ type: "zas-dismiss" }, "*");
+  };
+
+  /**
+   * Find the most recent `builtAt` timestamp across every known route.
+   * ISO 8601 strings sort lexicographically so a string `>` comparison
+   * is a valid recency check. Returns null when no cache has ever been
+   * built (cold extension install, or the meta load hasn't resolved
+   * yet).
+   *
+   * @returns {string | null}
+   */
+  const mostRecentBuiltAt = () => {
+    /** @type {string | null} */
+    let max = null;
+    allCacheMeta.forEach((meta) => {
+      if (meta.builtAt === null) return;
+      if (max === null || meta.builtAt > max) max = meta.builtAt;
+    });
+    return max;
+  };
+
+  /**
+   * Build the live build-all utility row. Decisions:
+   *
+   *   - Label flips from "Build" to "Rebuild" the moment any cache
+   *     exists (per-route or build-all alike).
+   *   - Section shows live progress when a build-all is in flight,
+   *     "Last built X ago" when at rest with caches present, or the
+   *     idle copy ("Build search cache for triggers, views, …") when
+   *     no cache has ever been built.
+   *   - `onActivate` is dropped while building so the row is
+   *     non-actionable mid-run; restored otherwise so Enter / click
+   *     kicks off a (re)build.
+   *
+   * @returns {IndexEntry}
+   */
+  const renderedBuildAllRow = () => {
+    const recent = mostRecentBuiltAt();
+    const hasAnyCache = recent !== null;
+    const label = hasAnyCache
+      ? "Rebuild all search caches"
+      : "Build all search caches";
+
+    if (buildAllState !== null) {
+      const { currentIndex, totalRoutes, currentPrefix } = buildAllState;
+      return {
+        label,
+        url: buildAllEntry.url,
+        section:
+          "Building " +
+          (currentIndex + 1) +
+          "/" +
+          totalRoutes +
+          ": " +
+          currentPrefix +
+          "…",
+        kind: /** @type {"utility"} */ ("utility"),
+      };
+    }
+
+    return {
+      label,
+      url: buildAllEntry.url,
+      section: hasAnyCache ? formatLastBuilt(recent) : idleSection,
+      onActivate: buildAllEntry.onActivate,
+      kind: /** @type {"utility"} */ ("utility"),
+    };
+  };
+
+  /**
+   * Render path A — static-mode results from the bundled admin index.
+   *
+   * Layout:
+   *   - "Build all object caches" utility row at the top, but only on
+   *     cold-open (empty query) or while a build-all is in flight.
+   *     A non-empty search shouldn't surface a setup-time action that
+   *     competes with admin-page results; the user can still trigger
+   *     build-all by clearing the input. Build-progress takes priority
+   *     so the user can keep typing while a run finishes without losing
+   *     visibility into it.
+   *   - Admin pages from `index.json` follow.
+   *   - Prefix-discovery rows are merged in only when the user has
+   *     typed something — keeps the cold-open list uncluttered.
+   *
+   * `applyFilter` is run only over the index + prefix entries; the
+   * pinned utility row (when shown) bypasses filtering so it never
+   * disappears underneath an unrelated query.
+   *
+   * @param {string} q
+   * @returns {void}
+   */
+  const renderStatic = (q) => {
+    if (dialog !== null) dialog.setAttribute("data-mode", "static");
+    const isEmptyQuery = q.trim().length === 0;
+    const filterable = isEmptyQuery ? index : index.concat(prefixEntries);
+    const showBuildAll = isEmptyQuery || buildAllState !== null;
+    const head = showBuildAll ? [renderedBuildAllRow()] : [];
+    filtered = [...head, ...applyFilter(q, filterable)];
+    highlight = 0;
+    if (listbox !== null && input !== null) {
+      const emptyMessage =
+        index.length === 0 ? "Loading admin index…" : "No results";
+      renderListbox(listbox, input, filtered, highlight, selectAt, emptyMessage);
+    }
+  };
+
+  /**
+   * Async-load a cache for a prefix and re-render once it's in. While
+   * the load is in flight we set `objectCaches.set(prefix, "loading")`
+   * so the renderer shows a loading state without re-triggering reads.
+   *
+   * @param {string} prefix
+   * @returns {Promise<void>}
+   */
+  const loadCacheAndRerender = async (prefix) => {
+    if (objectCaches.get(prefix) === "loading") return;
+    objectCaches.set(prefix, "loading");
+    const result = await getObjectCache(prefix);
+    objectCaches.set(prefix, result ?? { items: [], builtAt: null, count: 0 });
+    // Re-render against current input — but only if the user hasn't
+    // navigated away from this prefix in the meantime.
+    if (input !== null) {
+      const parsed = parseQuery(input.value);
+      if (parsed.kind === "object" && parsed.prefix === prefix) {
+        refilter(input.value);
+      }
+    }
+  };
+
+  /**
+   * Trigger a (re)build for `prefix` and re-render. Centralizes the
+   * "set building state + post message + refilter" sequence so the
+   * build-prompt, retry, and rebuild paths stay in sync.
+   *
+   * @param {string} prefix
+   * @returns {void}
+   */
+  const triggerBuild = (prefix) => {
+    buildStates.set(prefix, { kind: "building", soFar: 0, total: null });
+    requestBuild(prefix);
+    if (input !== null) refilter(input.value);
+  };
+
+  /**
+   * Synthesize a single highlight-able action row. Used by the build
+   * prompt and retry states so keyboard arrow nav + Enter work the
+   * same way they do for normal result rows.
+   *
+   * @param {{ label: string, section: string, onActivate: () => void }} opts
+   * @returns {IndexEntry}
+   */
+  const actionRow = (opts) => ({
+    label: opts.label,
+    url: "",
+    section: opts.section,
+    onActivate: opts.onActivate,
+  });
+
+  /**
+   * Format the relative-time line for the build prompt's subtitle.
+   * Mirrors the helper in `listbox.js` — duplicated rather than
+   * exported because it's a one-line cosmetic concern, not a stable
+   * API surface.
+   *
+   * @param {string | null} iso
+   * @returns {string}
+   */
+  const formatLastBuilt = (iso) => {
+    if (iso === null) return "Last built: never";
+    const t = Date.parse(iso);
+    if (Number.isNaN(t)) return "Last built: unknown";
+    const deltaSec = Math.floor((Date.now() - t) / 1000);
+    if (deltaSec < 30) return "Last built: just now";
+    if (deltaSec < 3600) return "Last built: " + Math.floor(deltaSec / 60) + "m ago";
+    if (deltaSec < 86400) return "Last built: " + Math.floor(deltaSec / 3600) + "h ago";
+    return "Last built: " + Math.floor(deltaSec / 86400) + "d ago";
+  };
+
+  /**
+   * Render path B — object-mode for `prefix`. Branches on build state
+   * and cache state in priority order:
+   *
+   *   1. Active build → progress UI (passive, not navigable).
+   *   2. Last build errored → error action row (Enter retries).
+   *   3. Cache not yet read from IDB → progress placeholder.
+   *   4. Cache empty (never built) → build-prompt action row.
+   *   5. Cache populated → result rows + meta row (rebuild + last-built).
+   *
+   * @param {string} prefix
+   * @param {string} query
+   * @returns {void}
+   */
+  const renderObject = (prefix, query) => {
+    if (dialog !== null) dialog.setAttribute("data-mode", "object");
+    const route = findRoute(prefix);
+    if (route === undefined || listbox === null || input === null) return;
+
+    filtered = [];
+    highlight = 0;
+
+    const buildState = buildStates.get(prefix);
+    if (buildState !== undefined) {
+      if (buildState.kind === "building") {
+        renderBuildProgress(listbox, input, {
+          label: route.label,
+          soFar: buildState.soFar,
+          total: buildState.total,
+        });
+        return;
+      }
+      // error → action row with retry
+      filtered = [
+        actionRow({
+          label: "Retry build",
+          section: "Couldn't build " + route.label + " cache: " + buildState.message,
+          onActivate: () => {
+            buildStates.delete(prefix);
+            triggerBuild(prefix);
+          },
+        }),
+      ];
+      renderListbox(listbox, input, filtered, highlight, selectAt, "");
+      return;
+    }
+
+    const cache = objectCaches.get(prefix);
+    if (cache === undefined) {
+      void loadCacheAndRerender(prefix);
+      renderBuildProgress(listbox, input, {
+        label: route.label,
+        soFar: 0,
+        total: null,
+      });
+      return;
+    }
+    if (cache === "loading") {
+      renderBuildProgress(listbox, input, {
+        label: route.label,
+        soFar: 0,
+        total: null,
+      });
+      return;
+    }
+
+    if (cache.count === 0 || cache.builtAt === null) {
+      filtered = [
+        actionRow({
+          label: "Build " + route.label + " cache",
+          section: formatLastBuilt(cache.builtAt),
+          onActivate: () => triggerBuild(prefix),
+        }),
+      ];
+      renderListbox(listbox, input, filtered, highlight, selectAt, "");
+      return;
+    }
+
+    // Populated cache → filter + meta row + rows.
+    filtered = filterObjectItems(cache.items, query, route);
+    renderListbox(
+      listbox,
+      input,
+      filtered,
+      highlight,
+      selectAt,
+      "No matching " + route.label + "s",
+    );
+    renderObjectMeta(listbox, {
+      label: route.label,
+      builtAt: cache.builtAt,
+      onRebuild: () => triggerBuild(prefix),
+    });
+  };
+
+  /**
+   * Compute the prefix-autocomplete suggestion for the current input.
+   *
+   * Suggestion fires only when:
+   *   - The input is non-empty and matches `^[a-z]+$` (no colon yet,
+   *     no uppercase, no digits) — the same shape `parseQuery` would
+   *     classify as static.
+   *   - At least one `ROUTES` key starts with that input AND the input
+   *     is not already a complete prefix (typing the full word
+   *     shouldn't ghost a `:` — Tab on a complete prefix would feel
+   *     like cycling through routes, which we don't support).
+   *
+   * Returns the full `<prefix>:` string if a suggestion is active,
+   * empty string otherwise. First matching prefix wins (ROUTES is
+   * declaration-ordered and stable; the user-visible "first match"
+   * is whichever route was registered first with that letter).
+   *
+   * @param {string} q
+   * @returns {string}
+   */
+  const computeSuggestion = (q) => {
+    if (!/^[a-z][a-z_]*$/.test(q)) return "";
+    const prefixes = Object.keys(ROUTES);
+    for (const p of prefixes) {
+      if (p === q) return "";
+      if (p.startsWith(q)) return p + ":";
+    }
+    return "";
+  };
+
+  /**
+   * Update the ghost overlay DOM to reflect `suggestion`. The filler
+   * span must carry the typed portion exactly so its rendered width
+   * pushes the suffix to the right pixel position; the suffix span
+   * carries only the not-yet-typed continuation.
+   *
+   * Both spans are emptied when there is no suggestion so the input
+   * looks unchanged.
+   *
+   * @param {string} typed
+   * @param {string} suggestion
+   * @returns {void}
+   */
+  const paintGhost = (typed, suggestion) => {
+    if (ghostFiller === null || ghostSuffix === null) return;
+    if (suggestion === "") {
+      ghostFiller.textContent = "";
+      ghostSuffix.textContent = "";
+      return;
+    }
+    ghostFiller.textContent = typed;
+    ghostSuffix.textContent = suggestion.slice(typed.length);
+  };
+
+  /**
+   * Apply the active prefix-autocomplete suggestion. Called by the
+   * Tab handler in `keymap.js`. No-op (returning false) if there is
+   * no suggestion to accept; consumers use the boolean to decide
+   * whether to swallow the Tab event.
+   *
+   * @returns {boolean}
+   */
+  const acceptSuggestion = () => {
+    if (currentSuggestion === "" || input === null) return false;
+    input.value = currentSuggestion;
+    refilter(currentSuggestion);
+    return true;
+  };
+
+  /**
+   * Top-level render dispatch. Parses the query and delegates to the
+   * matching path. Also recomputes the ghost-suggestion text so the
+   * overlay tracks every keystroke.
+   *
+   * @param {string} q
+   * @returns {void}
+   */
+  const refilter = (q) => {
+    const parsed = parseQuery(q);
+    if (parsed.kind === "static") {
+      renderStatic(q);
+    } else {
+      renderObject(parsed.prefix, parsed.query);
+    }
+    currentSuggestion = parsed.kind === "static" ? computeSuggestion(q) : "";
+    paintGhost(q, currentSuggestion);
+  };
+
+  /**
+   * Re-render against the current input value. Called when upstream
+   * data changes (static index loaded; cache rebuild finished). No-op
+   * if the dialog hasn't been built yet.
+   *
+   * @returns {void}
+   */
+  const refresh = () => {
+    if (input === null) return;
+    refilter(input.value);
+  };
+
+  /**
+   * Wire the dialog-level listeners we own here:
+   *   - `close` event: notify parent so it hides the iframe.
+   *   - backdrop `click`: close when the user clicks outside the panel.
+   * @param {HTMLDialogElement} d
+   * @returns {void}
+   */
+  const wireDialogChrome = (d) => {
+    d.addEventListener("close", notifyDismiss);
+    d.addEventListener("click", (e) => {
+      if (e.target === d) close();
+    });
+  };
+
+  /**
+   * First-open path: build DOM, store refs, wire listeners, attach to
+   * the iframe document, return the dialog. Subsequent opens reuse
+   * the cache.
+   * @returns {HTMLDialogElement}
+   */
+  const buildDialog = () => {
+    const built = buildDialogElements();
+    dialog = built.dialog;
+    input = built.input;
+    listbox = built.listbox;
+    ghostFiller = built.ghostFiller;
+    ghostSuffix = built.ghostSuffix;
+    wireDialogChrome(dialog);
+    document.body.appendChild(dialog);
+    wireCombobox({
+      input, listbox, refilter, selectAt,
+      getFiltered: () => filtered,
+      getHighlight: () => highlight,
+      setHighlight: (h) => { highlight = h; },
+      acceptSuggestion,
+    });
+    return dialog;
+  };
+
+  /**
+   * Open the spotlight: lazy-build on first call, theme the dialog,
+   * clear the input, prime the listbox, focus + select, then
+   * `showModal` if not already open.
+   *
+   * Idempotent: if the dialog is already open we still reset input +
+   * theme + focus so the user lands on a fresh state, but skip
+   * `showModal` — calling it twice throws.
+   *
+   * @param {"dark" | "light"} theme
+   * @returns {void}
+   */
+  const open = (theme) => {
+    const d = dialog ?? buildDialog();
+    d.setAttribute("data-theme", theme);
+    if (input !== null) input.value = "";
+    refilter("");
+    if (!d.open) d.showModal();
+    if (input !== null) {
+      input.focus();
+      input.select();
+    }
+    loadAllCacheMeta();
+  };
+
+  /**
+   * Background-fetch the per-prefix `{builtAt, count}` snapshot from
+   * the SW and refresh the build-all utility row.
+   *
+   * Fire-and-forget by design: the spotlight is fully usable before
+   * the meta resolves; once it does we re-render only if the user is
+   * still on the static-mode listing (typing a `prefix:` query while
+   * the load is in flight is fine — they're not looking at the
+   * build-all row anyway).
+   *
+   * @returns {void}
+   */
+  const loadAllCacheMeta = () => {
+    void (async () => {
+      let metas;
+      try {
+        metas = await getAllCacheMeta();
+      } catch {
+        return; // SW unavailable; row stays in its current state
+      }
+      Object.entries(metas).forEach(([prefix, meta]) => {
+        allCacheMeta.set(prefix, meta);
+      });
+      if (input === null) return;
+      const parsed = parseQuery(input.value);
+      if (parsed.kind === "static") refilter(input.value);
+    })();
+  };
+
+  /**
+   * Cache-progress event from the SW. Update `buildStates` and
+   * re-render if the user is currently looking at this prefix.
+   * @param {string} prefix
+   * @param {number} soFar
+   * @param {number | null} total
+   * @returns {void}
+   */
+  const onCacheProgress = (prefix, soFar, total) => {
+    buildStates.set(prefix, { kind: "building", soFar, total });
+    if (input === null) return;
+    const parsed = parseQuery(input.value);
+    if (parsed.kind === "object" && parsed.prefix === prefix) {
+      refilter(input.value);
+    }
+  };
+
+  /**
+   * Cache-done event from the SW. Wipe build state, refresh cache,
+   * re-render. `skipped` (precheck count match) is treated identically
+   * — both refresh `builtAt` and the user sees "Just now".
+   * @param {string} prefix
+   * @param {string | null} builtAt
+   * @param {number} count
+   * @param {boolean} _skipped
+   * @returns {void}
+   */
+  const onCacheDone = (prefix, builtAt, count, _skipped) => {
+    buildStates.delete(prefix);
+    // Force-refresh cache from SW; the existing `objectCaches` entry
+    // is now stale.
+    objectCaches.delete(prefix);
+    // Update the all-meta map so the build-all utility row reflects
+    // the new builtAt without waiting for the next dialog open.
+    if (builtAt !== null) {
+      allCacheMeta.set(prefix, { builtAt, count });
+    }
+    if (input === null) return;
+    const parsed = parseQuery(input.value);
+    if (parsed.kind === "object" && parsed.prefix === prefix) {
+      refilter(input.value);
+    } else if (parsed.kind === "static") {
+      // Re-render so the build-all row's "Last built" subtitle
+      // refreshes if the user is currently on the static list.
+      refilter(input.value);
+    }
+  };
+
+  /**
+   * Cache-error event from the SW. Park the message in `buildStates`
+   * so the renderer shows an error UI; user can retry.
+   * @param {string} prefix
+   * @param {string} message
+   * @returns {void}
+   */
+  const onCacheError = (prefix, message) => {
+    buildStates.set(prefix, { kind: "error", message });
+    if (input === null) return;
+    const parsed = parseQuery(input.value);
+    if (parsed.kind === "object" && parsed.prefix === prefix) {
+      refilter(input.value);
+    }
+  };
+
+  /**
+   * Toggle entry the parent never directly calls — we own `open`/
+   * `close` separately, and the parent dispatches via show/hide
+   * messages. The 150ms debounce remains as a belt for edge-case
+   * doubled fires from the older bridge protocol.
+   *
+   * Note: in the v0.3.0 architecture the parent (content.js) tracks
+   * iframe visibility, so most of the toggle responsibility moved
+   * there. We keep the local debounce for parity.
+   * @returns {void}
+   */
+  const guardedClose = () => {
+    const now = Date.now();
+    if (now - lastToggleAt < 150) return;
+    lastToggleAt = now;
+    close();
+  };
+  void guardedClose; // currently unused; kept for symmetry, may be wired later
+
+  /**
+   * Build-all progress event from the SW. Updates state so the next
+   * static-mode render shows live progress in the action row's
+   * subtitle. Re-renders only if the user is currently in static
+   * mode; in object mode the build-all row isn't visible so a
+   * re-render would be wasted DOM work.
+   *
+   * @param {number} currentIndex
+   * @param {number} totalRoutes
+   * @param {string} currentPrefix
+   * @returns {void}
+   */
+  const onBuildAllProgress = (currentIndex, totalRoutes, currentPrefix) => {
+    buildAllState = { currentIndex, totalRoutes, currentPrefix };
+    if (input === null) return;
+    const parsed = parseQuery(input.value);
+    if (parsed.kind === "static") refilter(input.value);
+  };
+
+  /**
+   * Build-all done event from the SW. Wipe state so the action row
+   * goes back to its idle copy. Wipe per-route cache snapshots too —
+   * any prefix the user opens next should fetch the freshly-built
+   * cache from IDB rather than reusing a stale "loading" or empty
+   * snapshot from before the build.
+   *
+   * @returns {void}
+   */
+  const onBuildAllDone = () => {
+    buildAllState = null;
+    objectCaches.clear();
+    if (input === null) return;
+    const parsed = parseQuery(input.value);
+    if (parsed.kind === "static") refilter(input.value);
+  };
+
+  return {
+    open,
+    close,
+    refresh,
+    onCacheProgress,
+    onCacheDone,
+    onCacheError,
+    onBuildAllProgress,
+    onBuildAllDone,
+  };
+};

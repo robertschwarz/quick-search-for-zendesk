@@ -1,0 +1,334 @@
+// @ts-check
+"use strict";
+
+/**
+ * Listbox rendering and highlight movement.
+ *
+ * The listbox is the visible result list inside the spotlight dialog.
+ * Rendering is fully replace-on-change: we tear down all rows and rebuild,
+ * which is cheap because the index is small (a few hundred entries at most)
+ * and the filtered list is usually much smaller.
+ *
+ * Highlight movement is in-place (no rerender) for two reasons:
+ *   - it preserves any cosmetic transition CSS may apply to row classes,
+ *   - it lets us call `scrollIntoView` on the new active row, which is
+ *     the entire reason highlight movement exists separately from rendering.
+ *
+ * ARIA wiring:
+ *   - Each row carries `role="option"` and `aria-selected` reflecting
+ *     whether it is the current highlight.
+ *   - The input's `aria-activedescendant` points at the active row's `id`,
+ *     which is how screen readers know which option is "focused" without
+ *     real DOM focus moving off the input.
+ */
+
+/** @typedef {import("../data/index-loader.js").IndexEntry} IndexEntry */
+
+/**
+ * Build a `<span>` with class and text content. Used for the two
+ * inline children inside each row (label and section).
+ *
+ * @param {string} cls
+ * @param {string} text
+ * @returns {HTMLSpanElement}
+ */
+const span = (cls, text) => {
+  const s = document.createElement("span");
+  s.className = cls;
+  s.textContent = text;
+  return s;
+};
+
+/**
+ * Format an ISO8601 timestamp as a relative phrase: "just now",
+ * "5m ago", "3h ago", "2d ago". Returns "never" for `null`.
+ *
+ * Uses `Date.now()` as the reference, so the string is correct only
+ * at render time — that's fine, every render computes fresh.
+ *
+ * @param {string | null} iso
+ * @returns {string}
+ */
+const formatRelative = (iso) => {
+  if (iso === null) return "never";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "unknown";
+  const deltaSec = Math.floor((Date.now() - t) / 1000);
+  if (deltaSec < 30) return "just now";
+  if (deltaSec < 3600) return Math.floor(deltaSec / 60) + "m ago";
+  if (deltaSec < 86400) return Math.floor(deltaSec / 3600) + "h ago";
+  return Math.floor(deltaSec / 86400) + "d ago";
+};
+
+/**
+ * Build one row LI for `entry` at position `index`.
+ *
+ * `mousedown` is bound (not `click`) and calls `preventDefault` so the
+ * focus does not leave the input — clicking on a row would otherwise blur
+ * the input, fire a `blur` handler the dialog might respond to, and feel
+ * laggy. With `mousedown` + `preventDefault`, focus stays on the input
+ * even as the click commits.
+ *
+ * @param {IndexEntry} entry
+ * @param {number} index
+ *   Position in the filtered list. Becomes part of the row's DOM `id`
+ *   so `aria-activedescendant` can point at it.
+ * @param {boolean} isActive
+ *   Whether this row is the currently highlighted one.
+ * @param {(i: number, opts: { newTab: boolean }) => void} onSelect
+ *   Called with `index` and a newTab flag on mousedown. Held Ctrl or Cmd
+ *   (or middle-click) routes to `newTab: true`, mirroring the link-modifier
+ *   convention used by the Enter keymap.
+ * @returns {HTMLLIElement}
+ */
+export const buildRow = (entry, index, isActive, onSelect) => {
+  const row = document.createElement("li");
+  const isAction = typeof entry.onActivate === "function";
+  const isUtility = entry.kind === "utility";
+  /** @type {string[]} */
+  const classes = ["zas-row"];
+  // Utility takes precedence over the action-card styling: a row can
+  // be both actionable and styled-as-utility (the build-all row is the
+  // canonical example), and we want the quiet visual to win.
+  if (isUtility) classes.push("zas-row--utility");
+  else if (isAction) classes.push("zas-row--action");
+  if (isActive) classes.push("zas-row--active");
+  row.className = classes.join(" ");
+  row.id = "zas-row-" + index;
+  row.setAttribute("role", "option");
+  row.setAttribute("aria-selected", isActive ? "true" : "false");
+  row.appendChild(span("zas-row__label", entry.label));
+  row.appendChild(span("zas-row__section", entry.section));
+  row.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const newTab = e.ctrlKey || e.metaKey || e.button === 1;
+    onSelect(index, { newTab });
+  });
+  return row;
+};
+
+/**
+ * Render the empty state. The single `<li class="zas-empty">` row is not
+ * itself a listbox option (no `role="option"`), so screen readers won't
+ * try to "select" it. We also strip `aria-activedescendant` because there
+ * is nothing to point at.
+ *
+ * The message text is caller-supplied so the spotlight can distinguish
+ * "we have no matches for your query" from "the index hasn't finished
+ * loading yet", which look identical from this module's perspective
+ * (both produce a zero-length entries array).
+ *
+ * @param {HTMLUListElement} listbox
+ * @param {HTMLInputElement} input
+ * @param {string} message
+ * @returns {void}
+ */
+const renderEmptyState = (listbox, input, message) => {
+  const li = document.createElement("li");
+  li.className = "zas-empty";
+  li.textContent = message;
+  listbox.appendChild(li);
+  input.removeAttribute("aria-activedescendant");
+};
+
+/**
+ * Replace the listbox contents with rendered rows for `entries` and update
+ * `aria-activedescendant` on the input to point at the active row.
+ *
+ * @param {HTMLUListElement} listbox
+ * @param {HTMLInputElement} input
+ * @param {IndexEntry[]} entries
+ * @param {number} activeIdx
+ *   Index of the currently highlighted entry. Caller must keep this within
+ *   `[0, entries.length)`; we trust them rather than clamping.
+ * @param {(i: number, opts: { newTab: boolean }) => void} onSelect
+ *   Forwarded into each row's mousedown handler.
+ * @param {string} emptyMessage
+ *   Shown when `entries` is empty. Spotlight passes "Loading admin index…"
+ *   while the bundled JSON is still in flight, "No results" once the
+ *   index is loaded but the active query has no matches.
+ * @returns {void}
+ */
+export const renderListbox = (
+  listbox,
+  input,
+  entries,
+  activeIdx,
+  onSelect,
+  emptyMessage,
+) => {
+  listbox.textContent = "";
+  if (entries.length === 0) {
+    renderEmptyState(listbox, input, emptyMessage);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  entries
+    .map((e, i) => buildRow(e, i, i === activeIdx, onSelect))
+    .forEach((row) => frag.appendChild(row));
+  listbox.appendChild(frag);
+  input.setAttribute("aria-activedescendant", "zas-row-" + activeIdx);
+};
+
+/**
+ * Collect every `.zas-row` inside `listbox` as `HTMLElement[]`.
+ *
+ * `querySelectorAll` returns a `NodeListOf<Element>`; we narrow each entry
+ * to `HTMLElement` because the highlight update calls `.classList`,
+ * `.setAttribute`, and `.scrollIntoView`, none of which exist on plain
+ * `Element` under strict checks.
+ *
+ * @param {HTMLUListElement} listbox
+ * @returns {HTMLElement[]}
+ */
+const collectRows = (listbox) => {
+  /** @type {HTMLElement[]} */
+  const rows = [];
+  listbox.querySelectorAll(".zas-row").forEach((node) => {
+    if (node instanceof HTMLElement) rows.push(node);
+  });
+  return rows;
+};
+
+/**
+ * Update one row's "I am the active option" presentation. Pulled out of
+ * the iteration body so the loop in `moveHighlight` reads as "for each
+ * row, paint it active or not".
+ *
+ * @param {HTMLElement} row
+ * @param {boolean} active
+ * @returns {void}
+ */
+const paintRow = (row, active) => {
+  row.setAttribute("aria-selected", active ? "true" : "false");
+  row.classList.toggle("zas-row--active", active);
+  if (active) row.scrollIntoView({ block: "nearest" });
+};
+
+/**
+ * Move the highlight by `delta`, wrapping at the ends, and update the
+ * affected row presentation in-place (no full rerender).
+ *
+ * `length === 0` short-circuits with the unchanged `current` so callers
+ * don't need to guard against an empty listbox before dispatching.
+ *
+ * @param {HTMLUListElement} listbox
+ * @param {HTMLInputElement} input
+ * @param {number} current
+ *   Current highlight index in the filtered list.
+ * @param {number} delta
+ *   Signed step; +1 for down, -1 for up.
+ * @param {number} length
+ *   Length of the filtered list. Used for modulo wrap.
+ * @returns {number}
+ *   New highlight index.
+ */
+export const moveHighlight = (listbox, input, current, delta, length) => {
+  if (length === 0) return current;
+  const next = (current + delta + length) % length;
+  collectRows(listbox).forEach((row, i) => paintRow(row, i === next));
+  input.setAttribute("aria-activedescendant", "zas-row-" + next);
+  return next;
+};
+
+// -----------------------------------------------------------------------
+// Object-search render paths
+// -----------------------------------------------------------------------
+
+/**
+ * Wipe the listbox and remove `aria-activedescendant`. Shared first
+ * step for the progress render path. Stops screen readers from
+ * announcing a stale option as "selected" while we render new content.
+ *
+ * @param {HTMLUListElement} listbox
+ * @param {HTMLInputElement} input
+ * @returns {void}
+ */
+const clearListbox = (listbox, input) => {
+  listbox.textContent = "";
+  input.removeAttribute("aria-activedescendant");
+};
+
+/**
+ * Render the in-progress build state: numeric counter + thin
+ * percentage bar. `total === null` (route has no count endpoint, or
+ * the precheck wasn't run) collapses to "Building… 240" with an
+ * indeterminate-looking bar at 0% width.
+ *
+ * Rendered as a non-`role="option"` LI: progress is passive display,
+ * not a navigable target. Arrow keys are no-ops while building.
+ *
+ * @param {HTMLUListElement} listbox
+ * @param {HTMLInputElement} input
+ * @param {{ label: string, soFar: number, total: number | null }} opts
+ * @returns {void}
+ */
+export const renderBuildProgress = (listbox, input, opts) => {
+  clearListbox(listbox, input);
+  const wrap = document.createElement("li");
+  wrap.className = "zas-build-progress";
+  const text = document.createElement("div");
+  text.className = "zas-build-progress__text";
+  text.textContent =
+    opts.total === null
+      ? "Building " + opts.label + " cache… " + opts.soFar
+      : "Building " +
+        opts.label +
+        " cache… " +
+        opts.soFar +
+        " / " +
+        opts.total;
+  const barOuter = document.createElement("div");
+  barOuter.className = "zas-build-progress__bar";
+  const barInner = document.createElement("div");
+  barInner.className = "zas-build-progress__bar-inner";
+  const pct =
+    opts.total === null || opts.total === 0
+      ? 0
+      : Math.min(100, Math.round((opts.soFar / opts.total) * 100));
+  barInner.style.width = pct + "%";
+  barOuter.appendChild(barInner);
+  wrap.appendChild(text);
+  wrap.appendChild(barOuter);
+  listbox.appendChild(wrap);
+};
+
+/**
+ * Prepend a meta row to a listbox that already has rendered rows.
+ * Shows "Last built X · Rebuild". The row is not a `role="option"` so
+ * arrow-key navigation skips it; the rebuild action is keyboard-
+ * accessible via tab + Enter.
+ *
+ * Caller convention: call this *after* `renderListbox(...)` so the
+ * meta row lands above the rendered rows.
+ *
+ * @param {HTMLUListElement} listbox
+ * @param {{ label: string, builtAt: string | null, onRebuild: () => void }} opts
+ * @returns {void}
+ */
+export const renderObjectMeta = (listbox, opts) => {
+  const meta = document.createElement("li");
+  meta.className = "zas-object-meta";
+  const label = document.createElement("span");
+  label.className = "zas-object-meta__text";
+  label.textContent =
+    "Last built: " + formatRelative(opts.builtAt) + " · ";
+  const action = document.createElement("span");
+  action.className = "zas-object-meta__action";
+  action.setAttribute("role", "button");
+  action.setAttribute("tabindex", "0");
+  action.textContent = "Rebuild";
+  action.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    opts.onRebuild();
+  });
+  action.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      opts.onRebuild();
+    }
+  });
+  label.appendChild(action);
+  meta.appendChild(label);
+  listbox.insertBefore(meta, listbox.firstChild);
+};

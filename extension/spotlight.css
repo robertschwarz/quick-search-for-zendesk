@@ -1,0 +1,344 @@
+/* zas — Zendesk Admin Shortcuts spotlight overlay.
+   Loaded inside the extension-origin iframe (spotlight.html), not the
+   host page. The iframe element itself is positioned by content.js
+   inline styles; inside, html/body are transparent so the dialog's
+   ::backdrop dims the page directly behind us.
+
+   All dialog selectors scoped under dialog[data-test-id="zas-dialog"].
+   Theme is set per-open by spotlight.js as data-theme="light"|"dark"
+   based on a value posted from the page's content script (which samples
+   the host body background — not OS prefers-color-scheme). */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+}
+
+dialog[data-test-id="zas-dialog"] {
+  --zas-bg: #ffffff;
+  --zas-fg: #111111;
+  --zas-border: rgba(0, 0, 0, 0.08);
+  --zas-row-hover: #f3f4f6;
+  --zas-row-active-bg: #2563eb;
+  --zas-row-active-fg: #ffffff;
+  --zas-section-fg: #6b7280;
+  --zas-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+
+dialog[data-test-id="zas-dialog"][data-theme="dark"] {
+  --zas-bg: #1f1f23;
+  --zas-fg: #f5f5f5;
+  --zas-border: rgba(255, 255, 255, 0.08);
+  --zas-row-hover: #2a2a30;
+  --zas-row-active-bg: #3b82f6;
+  --zas-row-active-fg: #ffffff;
+  --zas-section-fg: #9ca3af;
+  --zas-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+dialog[data-test-id="zas-dialog"] {
+  position: fixed;
+  top: 18vh;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  width: min(600px, calc(100vw - 32px));
+  max-height: 60vh;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--zas-bg);
+  color: var(--zas-fg);
+  box-shadow: var(--zas-shadow);
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    Helvetica, Arial, sans-serif;
+  /* Flex column so the listbox can soak up remaining space while the
+     input and footer stay at their intrinsic heights. Without this we
+     used to compute a hardcoded `calc(60vh - 49px - 36px)` on the
+     listbox; sub-pixel rounding (browser zoom, scrollbar gutter) would
+     occasionally push the total over 60vh and clip the footer. */
+  display: flex;
+  flex-direction: column;
+}
+
+dialog[data-test-id="zas-dialog"]::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(2px);
+}
+
+/* `.zas-input-wrap` exists so the prefix-autocomplete ghost overlay can
+   sit absolutely-positioned behind the input. The bottom border lives
+   on the wrapper (not the input) so the ghost extends to the same
+   visual edge. */
+dialog[data-test-id="zas-dialog"] .zas-input-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--zas-border);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-input {
+  display: block;
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  margin: 0;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+  position: relative;
+  z-index: 1;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-input:focus-visible {
+  outline: none;
+}
+
+/* Ghost-suggestion overlay. Positioned and styled to match the input
+   exactly so the filler span's rendered width tracks the typed text
+   character-for-character. The filler is invisible (`color:
+   transparent`) and only takes up width; the suffix renders in the
+   muted section colour and shows the not-yet-typed continuation. */
+dialog[data-test-id="zas-dialog"] .zas-input-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--zas-section-fg);
+  pointer-events: none;
+  user-select: none;
+  white-space: pre;
+  overflow: hidden;
+  z-index: 0;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-input-ghost__filler {
+  color: transparent;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-input-ghost__suffix {
+  color: var(--zas-section-fg);
+  opacity: 0.6;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-listbox {
+  list-style: none;
+  margin: 0;
+  padding: 8px 0;
+  /* `flex: 1 1 auto` lets the listbox soak up whatever vertical space is
+     left after the input and footer take their intrinsic heights. The
+     `min-height: 0` is critical: by default a flex item refuses to
+     shrink below its content's intrinsic height, which would defeat
+     `overflow-y: auto` and push the footer out of view. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 16px;
+  cursor: default;
+  user-select: none;
+  color: inherit;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row:hover {
+  background: var(--zas-row-hover);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row--active,
+dialog[data-test-id="zas-dialog"] .zas-row[aria-selected="true"] {
+  background: var(--zas-row-active-bg);
+  color: var(--zas-row-active-fg);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row__label {
+  font-weight: 500;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row__section {
+  opacity: 0.7;
+  font-size: 0.875em;
+  color: var(--zas-section-fg);
+}
+
+dialog[data-test-id="zas-dialog"]
+  .zas-row--active
+  .zas-row__section,
+dialog[data-test-id="zas-dialog"]
+  .zas-row[aria-selected="true"]
+  .zas-row__section {
+  color: var(--zas-row-active-fg);
+  opacity: 0.85;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-empty {
+  padding: 16px;
+  opacity: 0.6;
+  font-style: italic;
+}
+
+/* Object-search render paths — progress display, action rows
+   (build/retry/build-all), and the meta row that prepends populated
+   results. */
+
+/* Action rows participate in the standard `.zas-row` highlight system
+   so arrow keys + Enter work identically with mouse selection. The
+   `--action` modifier gives them a button-like presentation that's
+   visually distinct from regular search rows so the user reads them
+   as "click to do something" rather than "click to navigate". */
+dialog[data-test-id="zas-dialog"] .zas-row--action {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--zas-border);
+  border-radius: 8px;
+  background: var(--zas-row-hover);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row--action .zas-row__label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row--action .zas-row__section {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row--action.zas-row--active,
+dialog[data-test-id="zas-dialog"] .zas-row--action[aria-selected="true"] {
+  border-color: var(--zas-row-active-bg);
+}
+
+/* Utility row — quieter sibling of `--action`. Single-line, no card
+   border, no background fill. Same font sizes as a normal `.zas-row`
+   so it reads as part of the result list rather than as a chrome
+   element; the visual de-emphasis comes from tighter padding and
+   the bottom separator. Used by the build-all row, which sits at
+   the top of every cold-open static result list and shouldn't
+   visually compete with admin-page navigation results. Hover/active
+   highlight semantics inherit from `.zas-row` so keyboard navigation
+   feels consistent. */
+dialog[data-test-id="zas-dialog"] .zas-row--utility {
+  padding: 6px 16px;
+  align-items: center;
+  border-bottom: 1px solid var(--zas-border);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-build-progress {
+  list-style: none;
+  padding: 20px 16px;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-build-progress__text {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--zas-fg);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-build-progress__bar {
+  height: 4px;
+  background: var(--zas-row-hover);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-build-progress__bar-inner {
+  height: 100%;
+  background: var(--zas-row-active-bg);
+  transition: width 120ms ease-out;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-object-meta {
+  list-style: none;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--zas-border);
+  font-size: 11px;
+  color: var(--zas-section-fg);
+  user-select: none;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-object-meta__action {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  color: var(--zas-section-fg);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-object-meta__action:hover,
+dialog[data-test-id="zas-dialog"] .zas-object-meta__action:focus-visible {
+  color: var(--zas-fg);
+  outline: none;
+}
+
+/* Footer holds keyboard hints (Navigate / Open / New Tab) on the right.
+   Earlier versions also had a prefix-discovery hint on the left; that
+   was retired once tab-autocomplete + the in-list discovery rows
+   covered the same UX. */
+
+dialog[data-test-id="zas-dialog"] .zas-footer__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  height: 36px;
+  padding: 0 12px;
+  border-top: 1px solid var(--zas-border);
+  font-size: 11px;
+  color: var(--zas-section-fg);
+  user-select: none;
+  flex: 0 0 auto;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-hint__label {
+  letter-spacing: 0.01em;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--zas-border);
+  border-radius: 4px;
+  background: var(--zas-row-hover);
+  color: var(--zas-fg);
+  font: inherit;
+  font-size: 11px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  line-height: 1;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-kbd--mod {
+  font-family: -apple-system, "SF Pro Text", "Segoe UI Symbol", system-ui,
+    sans-serif;
+}

@@ -1,0 +1,16 @@
+# Build outputs
+dist/
+
+# Local browser test artifacts
+.playwright-mcp/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/
+
+# WSL alternate-data-stream artifacts
+*:Zone.Identifier
