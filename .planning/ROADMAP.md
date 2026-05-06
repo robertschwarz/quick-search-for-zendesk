@@ -8,7 +8,9 @@
 
 ## Active
 
-None — between milestones. Run `/gsd-new-milestone` to start the next.
+Standalone (no milestone — devex / release infrastructure):
+
+- ⏳ **CI release automation** — GitHub Actions workflow that builds the extension as a `.zip` and creates a GitHub Release on PR merge into `main`. Release notes = the merged PR's body. Plan at `.planning/phase-ci-release/PLAN.md`.
 
 ---
 

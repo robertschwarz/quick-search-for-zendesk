@@ -149,16 +149,22 @@ extension/             ← load this directory as the unpacked extension
     data/              ← filter, index loader, cache-db, object-routes, object-fetch, object-search, rate-limit
     ui/                ← dialog/combobox/keymap/listbox/navigation/spotlight
 .planning/             ← planning artifacts (PROJECT.md, ROADMAP.md, phase plans)
-docs/                  ← contributor docs (store-listings, etc.)
+docs/                  ← contributor docs (contributing, release-process, store-listings)
+.github/workflows/     ← CI: release.yml builds + publishes a GitHub Release on PR merge to main
 assets/                ← README screenshots
 LICENSE
 README.md
 ```
 
+## Releases
+
+Releases are automated via GitHub Actions. Merging a PR into `main` whose `extension/manifest.json` has a new version field triggers a release: the workflow builds a zip of `extension/` (with `manifest.json` at the zip root, ready for Chrome Web Store / AMO upload) and publishes a tagged GitHub Release whose notes are the PR body verbatim. PRs that don't bump the version are no-ops — the workflow sees the existing release and exits cleanly. See [`docs/release-process.md`](docs/release-process.md) for the contributor flow.
+
 ## Contributing
 
-Issues and PRs welcome. A few ground rules:
+Issues and PRs welcome. See [`docs/contributing.md`](docs/contributing.md) for the full guide. Quick rules:
 
+- **Public repo, public commits.** No PII, no real tenant subdomains, no API keys, no record names from a live tenant, no local filesystem paths in code, comments, planning docs, or commits. Use placeholders. Applies to AI-assisted contributions too — if you're driving an AI, the rule is yours to enforce. Full details in [`docs/contributing.md`](docs/contributing.md).
 - **No new dependencies, no build step.** Vanilla JS, vanilla CSS. The whole point of the project is to stay tiny and reviewable in one sitting.
 - **`// @ts-check` clean.** Every JS file starts with `// @ts-check` and has JSDoc on every function. The sanity gate is:
   ```bash

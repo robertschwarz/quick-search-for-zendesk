@@ -1,0 +1,91 @@
+name: Release
+
+# When a PR is merged into main (or any direct push to main), build a zip of
+# extension/ and publish it as a GitHub Release tagged with the manifest's
+# version. Release notes = the merged PR's body. Idempotent: if the version's
+# release already exists, the workflow exits cleanly without re-publishing.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read manifest version
+        id: ver
+        run: |
+          set -euo pipefail
+          VERSION=$(jq -r .version extension/manifest.json)
+          if [[ -z "$VERSION" || "$VERSION" == "null" ]]; then
+            echo "manifest.json has no version" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >>"$GITHUB_OUTPUT"
+          echo "tag=v$VERSION"   >>"$GITHUB_OUTPUT"
+
+      - name: Skip if release already exists
+        id: exists
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.ver.outputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists. Skipping."
+            echo "skip=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Build extension zip
+        if: steps.exists.outputs.skip == 'false'
+        id: zip
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.ver.outputs.tag }}"
+          ZIP="zendesk-admin-shortcuts-${TAG}.zip"
+          (cd extension && zip -r "../$ZIP" . -x "*.DS_Store")
+          unzip -l "$ZIP" | grep -E " manifest\.json$" >/dev/null \
+            || { echo "manifest.json missing from zip root" >&2; exit 1; }
+          echo "path=$ZIP" >>"$GITHUB_OUTPUT"
+
+      - name: Resolve PR title and body for this merge
+        if: steps.exists.outputs.skip == 'false'
+        id: pr
+        run: |
+          set -euo pipefail
+          PR=$(gh pr list --search "${{ github.sha }}" --state merged \
+                 --json number -q '.[0].number' || true)
+          if [[ -n "$PR" ]]; then
+            gh pr view "$PR" --json title,body \
+              -q '.title' > .pr_title
+            gh pr view "$PR" --json title,body \
+              -q '.body'  > .pr_body
+          else
+            git log -1 --pretty=%s "${{ github.sha }}" > .pr_title
+            git log -1 --pretty=%b "${{ github.sha }}" > .pr_body
+          fi
+          {
+            echo "title<<__EOT__"
+            cat .pr_title
+            echo "__EOT__"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        if: steps.exists.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          gh release create "${{ steps.ver.outputs.tag }}" \
+            "${{ steps.zip.outputs.path }}" \
+            --target "${{ github.sha }}" \
+            --title "${{ steps.pr.outputs.title }}" \
+            --notes-file .pr_body

@@ -27,6 +27,7 @@ If that doesn't work, the extension has failed.
 
 ### Hard constraints (project-wide — never violate)
 
+- **This is a public repo with public commits.** Everything you write here — code, comments, planning docs, commit messages, PR descriptions — ships to the open internet. **Never** include: personal email addresses, real tenant subdomains (e.g. `acme.zendesk.com`), API keys or tokens, session cookies, real customer/admin record names or IDs, internal Slack/Linear/Notion URLs, local filesystem paths (`/home/...`, `/Users/...`, `/mnt/...`, `C:\Users\...`), or any other PII or tenant-specific context. Use placeholders instead (`your-tenant.zendesk.com`, `<TOKEN>`, `<id>`, "a live tenant"). This applies to **everyone** contributing — humans and AI assistants alike.
 - **No third-party libraries, no npm modules, no CDNs, no build step.** Vanilla JS only.
 - **No bundler, no transpiler, no TypeScript compiler.** TS source itself is forbidden.
 - **No third-party network calls at runtime.** No analytics, no telemetry, no remote config. The only network requests are direct GETs to the user's own Zendesk tenant, gated on an explicit user click.
