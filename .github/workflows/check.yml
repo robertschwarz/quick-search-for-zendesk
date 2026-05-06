@@ -1,0 +1,44 @@
+name: check
+
+# Runs on every PR targeting main. Required status check for the
+# branch-protection ruleset on `main` — merges are blocked until this
+# passes (or the repo admin bypasses).
+#
+# Single job: runs the TypeScript compiler against the JS source in
+# checkJs strict mode. The // @ts-check pragma + JSDoc on every file
+# is the project's substitute for compiled TS; this is the gate that
+# enforces it.
+
+on:
+  pull_request:
+    branches: [main]
+  # Allow the same job to run on push to main too, so the check name
+  # surfaces as a recent successful run after the very first merge.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tsc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: tsc --checkJs --strict
+        run: |
+          set -euo pipefail
+          shopt -s globstar
+          npx -y -p typescript tsc \
+            --allowJs --checkJs --noEmit \
+            --target es2022 --module es2022 --moduleResolution bundler \
+            --strict --lib es2022,dom,dom.iterable \
+            extension/background.js \
+            extension/content.js \
+            extension/src/spotlight-app.js \
+            extension/src/**/*.js
