@@ -88,26 +88,16 @@ If you'd like to verify any of the above: the source is ~1,500 LOC of vanilla JS
 
 ## Install
 
-### Chrome / Edge / Brave (or any Chromium browser)
+Pick your browser. One-click installs auto-update; the manual route is the always-current `main` branch.
 
-1. Clone this repo (or download the latest release zip and unpack it).
-2. Open `chrome://extensions`.
-3. Toggle **Developer mode** on (top right).
-4. Click **Load unpacked** and pick the `extension/` folder from this repo.
-5. Open any `*.zendesk.com` page, press `Alt+K`.
+| Browser | One-click install | Status |
+| :--- | :--- | :--- |
+| **Chrome** *(also Brave, Vivaldi, Arc, any Chromium fork)* | [Chrome Web Store](https://chromewebstore.google.com/detail/zendesk-admin-shortcuts/lamldmgmhblppcmfdocolflkljheplea) | Listed — auto-updates |
+| **Firefox** | [addons.mozilla.org](https://addons.mozilla.org/) | Submitted — awaiting Mozilla review |
+| **Safari** | — | Untested. Should work via `xcrun safari-web-extension-converter extension/`; PR with notes welcome. |
+| **Any of the above** | [GitHub Releases](https://github.com/robertschwarz/zendesk-admin-shortcuts/releases) | Manual zip — drag to `chrome://extensions` (Developer mode on) or `about:debugging` → Load Temporary Add-on. No auto-updates. |
 
-### Firefox
-
-1. Clone this repo (or unpack the release zip).
-2. Open `about:debugging#/runtime/this-firefox`.
-3. Click **Load Temporary Add-on…** and pick `extension/manifest.json`.
-4. Open any `*.zendesk.com` page, press `Alt+K`.
-
-Temporary add-ons are removed when you close Firefox. For permanent installs, the extension needs to be signed by Mozilla.
-
-### Safari
-
-Untested. The code uses the cross-browser `browser.*` namespace and should work after running `xcrun safari-web-extension-converter extension/` to produce an Xcode wrapper. If you build it for Safari, an issue or PR with notes is welcome.
+After install, open any `*.zendesk.com` page and press `Alt+K`. If the hotkey clashes with something else, rebind at `chrome://extensions/shortcuts` (Chromium) or `about:addons` → ⚙ → Manage Extension Shortcuts (Firefox).
 
 ## How it works
 
