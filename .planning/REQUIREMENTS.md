@@ -8,8 +8,8 @@
 
 ### Rate Limiting (RATE) — resolves #12
 
-- [ ] **RATE-01** — Cache build on a Suite Team / lowest-tier tenant completes without tripping 429 rate-limit errors.
-- [ ] **RATE-02** — Rate limiter's default pacing is documented against an accurate Zendesk plan baseline (not the Enterprise 700 rpm assumption).
+- [x] **RATE-01** — Cache build on a Suite Team / lowest-tier tenant completes without tripping 429 rate-limit errors.
+- [x] **RATE-02** — Rate limiter's default pacing is documented against an accurate Zendesk plan baseline (not the Enterprise 700 rpm assumption).
 
 ### Active vs. Inactive (STATE) — resolves #8
 
@@ -39,8 +39,8 @@
 
 | Requirement | Phase | Status |
 |---|---|---|
-| RATE-01 | Phase 8 — Safe rate-limit default | Pending |
-| RATE-02 | Phase 8 — Safe rate-limit default | Pending |
+| RATE-01 | Phase 8 — Safe rate-limit default | Complete |
+| RATE-02 | Phase 8 — Safe rate-limit default | Complete |
 | STATE-01 | Phase 9 — Active vs. inactive records | Pending |
 | STATE-02 | Phase 9 — Active vs. inactive records | Pending |
 | STATE-03 | Phase 9 — Active vs. inactive records | Pending |

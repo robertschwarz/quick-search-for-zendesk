@@ -2,14 +2,14 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Cache & search fixes
-status: "Roadmap drafted (Phases 8–10). Addresses GitHub issues #7, #8, #12 against v1.0 public release."
-last_updated: "2026-05-21T20:41:49.421Z"
-last_activity: 2026-05-21 — v1.1 roadmap created (Phases 8–10, 10/10 requirements mapped)
+status: executing
+last_updated: "2026-05-21T20:59:32.111Z"
+last_activity: 2026-05-21 -- 08-01 complete: tier model + tier-pref.js
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 4
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -17,14 +17,14 @@ progress:
 
 **Project:** Zendesk Admin Shortcuts
 **Active milestone:** v1.1 — Cache & search fixes
-**Status:** Roadmap drafted (Phases 8–10). Addresses GitHub issues #7, #8, #12 against v1.0 public release.
+**Status:** Ready to execute
 
 ## Current Position
 
-Phase: 8 — Safe rate-limit default
-Plan: —
-Status: Not started
-Last activity: 2026-05-21 — v1.1 roadmap created (Phases 8–10, 10/10 requirements mapped)
+Phase: 08 (safe-rate-limit-default) — EXECUTING
+Plan: 2 of 4
+Status: Executing — 08-01 done (tier model + per-tenant tier persistence)
+Last activity: 2026-05-21 -- 08-01 complete: c5b06c5 (tier-pref.js), fcc9edd (rate-limit.js rewrite)
 
 ### Quick Tasks Completed
 

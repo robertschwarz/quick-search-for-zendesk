@@ -29,7 +29,7 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|---|---|---|---|
-| 8 | Safe rate-limit default | Cache builds finish without 429s on the lowest Zendesk plan tier | RATE-01, RATE-02 | 3 |
+| 8 | Safe rate-limit default | 1/4 | In Progress|  |
 | 9 | Active vs. inactive records | Search defaults to active records; user can opt in to inactive ones in-spotlight, with clear visual distinction | STATE-01, STATE-02, STATE-03, STATE-04 | 4 |
 | 10 | Cache freshness signature | Cache freshness check detects renames and equal-count churn; user sees a stale-cache signal in the spotlight | DIFF-01, DIFF-02, DIFF-03 | 3 |
 
@@ -53,7 +53,7 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
   2. A user on a higher-tier tenant (e.g. Enterprise) sees no regression in cache build time vs. v1.0 within the same order of magnitude.
   3. A contributor reading `rate-limit.js` sees the chosen rpm baseline and the Zendesk plan tier it derives from documented inline, with no "700 rpm" Enterprise assumption left in the file.
 **Plans**: 4 plans
-- [ ] 08-01-PLAN.md — Tier model + per-tenant tier persistence
+- [x] 08-01-PLAN.md — Tier model + per-tenant tier persistence
 - [ ] 08-02-PLAN.md — Control-prefix dispatch in object-search.js
 - [ ] 08-03-PLAN.md — rpm: handler + non-navigable info row
 - [ ] 08-04-PLAN.md — Wire tier into fetch loop + 429 next-lower-tier hint
