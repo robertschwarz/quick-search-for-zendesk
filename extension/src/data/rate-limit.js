@@ -132,8 +132,10 @@ assertTierShareCoverage();
  * @returns {number}
  */
 export const sleepMsForTier = (tier) => {
-  const share = TIER_SHARES[tier] ?? TIER_SHARES[DEFAULT_TIER_FOR_PACING];
-  return Math.ceil(60_000 / (tier * share));
+  const safeTier =
+    typeof TIER_SHARES[tier] === "number" ? tier : DEFAULT_TIER_FOR_PACING;
+  const share = TIER_SHARES[safeTier];
+  return Math.ceil(60_000 / (safeTier * share));
 };
 
 /**
