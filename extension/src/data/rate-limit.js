@@ -219,10 +219,11 @@ export const throttleBeforeNext = async (previousHeaders, tier) => {
 
 /**
  * Next-lower-tier mapping used to build the D-10 hint string when a
- * cache build hits a second consecutive 429. Pure function; no DOM, no
- * IDB. The mapping is encoded as a frozen object literal rather than
- * derived by sorting `SUPPORTED_TIERS` — the set is small and explicit
- * is clearer.
+ * cache build hits a second consecutive 429. The mapping is encoded as
+ * a frozen object literal rather than derived by sorting
+ * `SUPPORTED_TIERS` — the set is small and explicit is clearer.
+ *
+ * Module-scope so the table is allocated once at load, not per-call.
  *
  * Behavior:
  *
@@ -230,7 +231,20 @@ export const throttleBeforeNext = async (previousHeaders, tier) => {
  *   - `700  → 400`
  *   - `400  → 200`
  *   - `200  → 200` (already the floor; return self)
- *   - anything outside `SUPPORTED_TIERS` → `200` (safe floor)
+ *
+ * @type {Readonly<Record<number, number>>}
+ */
+const NEXT_LOWER_TIER = Object.freeze({
+  2500: 700,
+  700: 400,
+  400: 200,
+  200: 200,
+});
+
+/**
+ * Look up the next-lower tier below `tier`. Pure function; no DOM, no
+ * IDB. Anything outside `SUPPORTED_TIERS` falls through to the safe
+ * floor (200rpm).
  *
  * Consumer: `object-fetch.js`'s second-429 error path embeds the
  * returned tier in a copy-pasteable `rpm:N` hint, so the user can type
@@ -239,13 +253,4 @@ export const throttleBeforeNext = async (previousHeaders, tier) => {
  * @param {number} tier
  * @returns {number}
  */
-export const nextLowerTier = (tier) => {
-  /** @type {Readonly<Record<number, number>>} */
-  const mapping = Object.freeze({
-    2500: 700,
-    700: 400,
-    400: 200,
-    200: 200,
-  });
-  return mapping[tier] ?? 200;
-};
+export const nextLowerTier = (tier) => NEXT_LOWER_TIER[tier] ?? 200;
