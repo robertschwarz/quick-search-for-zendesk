@@ -742,10 +742,24 @@ export const createSpotlight = (opts) => {
                 // Persisting the tier is best-effort. A throw here is
                 // rare (DB-open failure on a live tenant) and would
                 // otherwise leave the spotlight in a half-state; silent
-                // swallow + close keeps the failure mode consistent
-                // with `tierFor`'s "fall back to default" stance.
+                // swallow keeps the failure mode consistent with
+                // `tierFor`'s "fall back to default" stance.
               }
-              close();
+              // Stay open and re-render so the "current" marker moves
+              // to the newly-selected row immediately. Guards against
+              // the user typing past `rpm:` while the write was in
+              // flight (e.g. picked a tier, then started typing
+              // something else) — only re-render if we're still on the
+              // bare-`rpm:` view.
+              if (input === null) return;
+              const stillBare = parseQuery(input.value);
+              if (
+                stillBare.kind === "control" &&
+                stillBare.prefix === "rpm" &&
+                stillBare.value === ""
+              ) {
+                refilter(input.value);
+              }
             })();
           },
         };
