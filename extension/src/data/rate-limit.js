@@ -13,6 +13,8 @@ import { SUPPORTED_TIERS } from "./tier-pref.js";
  *
  * Source of truth:
  * https://developer.zendesk.com/api-reference/introduction/rate-limits/
+ * Per-plan ceiling table (which tier maps to which Zendesk plan):
+ * https://developer.zendesk.com/api-reference/introduction/rate-limits/#zendesk-support-plan-limits
  *
  * Each tier has a configured *share* — the fraction of the bucket we
  * are willing to spend on a user-initiated cache build. The curve is

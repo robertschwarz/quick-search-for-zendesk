@@ -247,11 +247,15 @@ dialog[data-test-id="zas-dialog"] .zas-row--utility {
 dialog[data-test-id="zas-dialog"] .zas-control-header,
 dialog[data-test-id="zas-dialog"] .zas-control-row {
   list-style: none;
-  padding: 10px 16px 6px 10px;
+  padding: 15px;
   font-size: 12px;
   line-height: 1.4;
   color: var(--zas-section-fg);
   border-bottom: 1px solid var(--zas-border);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-control-row {
+  border-bottom: none;
 }
 
 dialog[data-test-id="zas-dialog"] .zas-build-progress {

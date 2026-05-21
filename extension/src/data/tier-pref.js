@@ -39,6 +39,9 @@
  * this module and `rate-limit.js` import this exact array as the single
  * source of truth.
  *
+ * Per-plan mapping (which Zendesk plan corresponds to which ceiling):
+ * https://developer.zendesk.com/api-reference/introduction/rate-limits/#zendesk-support-plan-limits
+ *
  * @type {ReadonlyArray<200 | 400 | 700 | 2500>}
  */
 export const SUPPORTED_TIERS = Object.freeze(

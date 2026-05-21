@@ -670,6 +670,9 @@ export const createSpotlight = (opts) => {
    *   - `rpm:N` with N outside the valid set → error row listing
    *     accepted values; nothing persisted (D-05 invalid branch).
    *
+   * Per-plan ceilings (which Zendesk plan maps to which rpm number):
+   * https://developer.zendesk.com/api-reference/introduction/rate-limits/#zendesk-support-plan-limits
+   *
    * Pre-empts `renderObject` / `renderStatic` because control prefixes
    * dispatch on `parsed.kind === "control"` from `parseQuery`.
    *
@@ -788,7 +791,7 @@ export const createSpotlight = (opts) => {
       renderControlInfoRow(listbox, input, {
         variant: "error",
         title: "Unsupported tier: " + parsed.value,
-        detail: "valid: " + SUPPORTED_TIERS_DISPLAY,
+        detail: "Valid options: " + SUPPORTED_TIERS_DISPLAY,
       });
       return;
     }
