@@ -2,12 +2,20 @@
 
 **Project:** Zendesk Admin Shortcuts
 **Active milestone:** none — between milestones (v3 closed 2026-05-06)
-**Status:** v3 — Object Search shipped. Manifest at 1.0.0. Public OSS init commit pending.
+**Status:** v3 — Object Search shipped. v1.0.0 public release live on Chrome Web Store and Firefox AMO (2026-05-21).
 
 ## Current Position
 
-- **Last shipped:** v3 — Object Search, 2026-05-06. See `.planning/MILESTONES.md` for the full entry. Manifest version bumped to 1.0.0 for public release.
-- **Next action:** initial public commit → upload to Chrome Web Store / AMO. Or `/gsd-new-milestone` to start the next cycle.
+- **Last shipped:** v3 — Object Search, 2026-05-06. See `.planning/MILESTONES.md` for the full entry. Manifest at 1.0.0 → live on [Chrome Web Store](https://chromewebstore.google.com/detail/zendesk-admin-shortcuts/lamldmgmhblppcmfdocolflkljheplea) and [Firefox AMO](https://addons.mozilla.org/en-US/firefox/addon/zendesk-admin-shortcuts/) as of 2026-05-21.
+- **Next action:** `/gsd-new-milestone` to start the next cycle.
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 260521-ukl | README: lift Install to top; Firefox listed | 2026-05-21 | 2f4fc2c | [260521-ukl-readme-install-top](./quick/260521-ukl-readme-install-top/) |
+
+Last activity: 2026-05-21 - Completed quick task 260521-ukl: README install-top + Firefox listed
 
 ## Milestone History
 
