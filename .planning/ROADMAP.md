@@ -3,8 +3,9 @@
 ## Milestones
 
 - ✅ **v1.0 — Cmd+K focus** (abandoned 2026-05-04). Wrong target. Artifacts in `.planning/milestones/v1/`.
-- ✅ **v2.0 — Spotlight overlay** (shipped 2026-05-04). 4 phases. Phase artifacts in `.planning/phase-{1..4}/` (not yet archived); roadmap section retained below for reference.
-- ✅ **v3.0 — Object Search** (shipped 2026-05-06). 3 phases. See `.planning/milestones/v3-ROADMAP.md` and `.planning/milestones/v3-phases/`.
+- ✅ **v2.0 — Spotlight overlay** (shipped 2026-05-04). Phases 1–4. Artifacts in `.planning/phase-{1..4}/`.
+- ✅ **v3.0 — Object Search** (shipped 2026-05-06). Phases 5–7. See `.planning/milestones/v3-ROADMAP.md` and `.planning/milestones/v3-phases/`.
+- ⏳ **v1.1 — Cache & search fixes** (active). Phases 8–10. Addresses GitHub issues #7, #8, #12 against the v1.0.0 public release.
 
 ## Active
 
@@ -14,21 +15,76 @@ Standalone (no milestone — devex / release infrastructure):
 
 ---
 
-# Roadmap — v2 Spotlight (archived)
+# Roadmap — v1.1 Cache & search fixes
 
 **Project:** Zendesk Admin Shortcuts
-**Milestone:** v2 — Spotlight overlay
-**Granularity:** Coarse (single-purpose extension, ~400 LOC target)
-**Phases:** 4
-**Status:** SHIPPED 2026-05-04
+**Milestone:** v1.1 — Cache & search fixes
+**Granularity:** Coarse
+**Phases:** 3 (numbered 8–10, continuing from v3.0)
+**Status:** Not started
 
 ## Overview
 
+This is a correctness-bug milestone, not a feature build. Phases group related fixes that share code, schema, or test surface.
+
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|---|---|---|---|
-| 1 | Spotlight (Chromium) | Working Alt+K spotlight on Chromium with hardcoded admin index, full keyboard nav, navigation actions | All CORE, NAV, INDEX, UI, FOOT, COMPAT-01 | 6 |
-| 2 | Maintainability Refactor | Modularize 404-LOC content.js into ES-module files; modern JS; no try/catch abuse; cross-browser runtime shim. No behavior changes. | (refactor only — no new requirements) | 10 |
-| 3 | Cross-Browser | Verified on Firefox; Safari Web Extension wrapper produced | COMPAT-02, COMPAT-03 | 3 |
-| 4 | OSS Release | MIT LICENSE, README, clean repo layout | DIST-01, DIST-02, DIST-03 | 3 |
+| 8 | Safe rate-limit default | Cache builds finish without 429s on the lowest Zendesk plan tier | RATE-01, RATE-02 | 3 |
+| 9 | Active vs. inactive records | Search defaults to active records; user can opt in to inactive ones in-spotlight, with clear visual distinction | STATE-01, STATE-02, STATE-03, STATE-04 | 4 |
+| 10 | Cache freshness signature | Cache freshness check detects renames and equal-count churn; user sees a stale-cache signal in the spotlight | DIFF-01, DIFF-02, DIFF-03 | 3 |
 
-(Full v2 phase details preserved verbatim in git history at commit before v3 close — see `git log -- .planning/ROADMAP.md`.)
+## Coverage
+
+- **Total v1.1 requirements:** 9 (RATE × 2 + STATE × 4 + DIFF × 3)
+- **Mapped:** 9 / 9 ✅
+- **Orphans:** none
+
+---
+
+## Phase Details
+
+### Phase 8: Safe rate-limit default
+
+**Goal**: Cache builds finish without 429 errors on the lowest-tier Zendesk plan (Suite Team), not just on Enterprise tenants.
+**Depends on**: Nothing (isolated to `extension/src/data/rate-limit.js` and its JSDoc).
+**Requirements**: RATE-01, RATE-02
+**Success Criteria** (what must be TRUE):
+  1. A user on a Suite Team (or other lowest-tier) tenant can run a full cache build (any object type, any size) to completion without seeing 429 errors interrupt the build.
+  2. A user on a higher-tier tenant (e.g. Enterprise) sees no regression in cache build time vs. v1.0 within the same order of magnitude.
+  3. A contributor reading `rate-limit.js` sees the chosen rpm baseline and the Zendesk plan tier it derives from documented inline, with no "700 rpm" Enterprise assumption left in the file.
+**Plans**: TBD
+
+### Phase 9: Active vs. inactive records
+
+**Goal**: When a user prefix-searches a cached object type, results default to active records, with an in-spotlight way to include inactive ones and a clear visual cue when inactive results appear.
+**Depends on**: Phase 8 (so cache rebuilds for the new schema run on a corrected limiter — avoids re-triggering #12 during the STATE-04 migration).
+**Requirements**: STATE-01, STATE-02, STATE-03, STATE-04
+**Success Criteria** (what must be TRUE):
+  1. A user typing `trigger:foo` (or any supported prefix) sees only active records in the results by default — no inactive ones bleed in.
+  2. A user can include inactive records in the current search via an in-spotlight affordance (modifier key, prefix variant, or visible toggle) — no settings page, no reload.
+  3. When inactive records are shown, the user can tell at a glance which result rows are inactive vs. active (e.g. a tag, dimmed style, or status badge).
+  4. The active/inactive filter applies instantly as the user types, without an additional API request per keystroke.
+**Plans**: TBD
+**UI hint**: yes
+
+### Phase 10: Cache freshness signature
+
+**Goal**: The spotlight's freshness check correctly flags renamed records and equal-count churn as stale, and surfaces a visible "rebuild me" signal to the user.
+**Depends on**: Phase 9 (both phases bump the per-store cache schema; landing them in order avoids overlapping migrations and lets DIFF reuse the STATE schema-bump test bed).
+**Requirements**: DIFF-01, DIFF-02, DIFF-03
+**Success Criteria** (what must be TRUE):
+  1. A user who renames a cached record in Zendesk (id stable, name changed) and re-opens the spotlight sees a stale-cache signal for that object type.
+  2. A user who deletes one record and creates another between checks (so the count is unchanged) sees a stale-cache signal for that object type — the freshness check is not fooled by count parity.
+  3. A user with a stale cache sees an unmistakable signal in the spotlight (badge, label, or row state) that tells them a rebuild is available, before they have to scroll the full result list.
+**Plans**: TBD
+**UI hint**: yes
+
+---
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 8. Safe rate-limit default | 0/0 | Not started | — |
+| 9. Active vs. inactive records | 0/0 | Not started | — |
+| 10. Cache freshness signature | 0/0 | Not started | — |

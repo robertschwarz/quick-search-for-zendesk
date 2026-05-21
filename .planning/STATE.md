@@ -6,7 +6,7 @@ status: planning
 last_updated: "2026-05-21T20:12:25.333Z"
 last_activity: 2026-05-21
 progress:
-  total_phases: 0
+  total_phases: 3
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,14 +17,14 @@ progress:
 
 **Project:** Zendesk Admin Shortcuts
 **Active milestone:** v1.1 — Cache & search fixes
-**Status:** Defining requirements. Addresses GitHub issues #7, #8, #12 against v1.0 public release.
+**Status:** Roadmap drafted (Phases 8–10). Addresses GitHub issues #7, #8, #12 against v1.0 public release.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 8 — Safe rate-limit default
 Plan: —
-Status: Defining requirements
-Last activity: 2026-05-21 — Milestone v1.1 started
+Status: Not started
+Last activity: 2026-05-21 — v1.1 roadmap created (Phases 8–10, 10/10 requirements mapped)
 
 ### Quick Tasks Completed
 
@@ -32,7 +32,7 @@ Last activity: 2026-05-21 — Milestone v1.1 started
 |---|-------------|------|--------|-----------|
 | 260521-ukl | README: lift Install to top; Firefox listed | 2026-05-21 | 2f4fc2c | [260521-ukl-readme-install-top](./quick/260521-ukl-readme-install-top/) |
 
-Last activity: 2026-05-21 - Completed quick task 260521-ukl: README install-top + Firefox listed
+Last activity: 2026-05-21 — v1.1 roadmap created
 
 ## Milestone History
 
@@ -51,5 +51,6 @@ Last activity: 2026-05-21 - Completed quick task 260521-ukl: README install-top 
   - **Modal:** extension-origin iframe (`chrome-extension://<id>/spotlight.html`); page DOM is touched only by a single `<iframe>` element.
   - **Search corpora:** static admin-page index (bundled JSON) for bare queries; per-tenant IndexedDB cache for object queries (`trigger:foo`, etc.). 12 object types supported.
   - **SW ↔ iframe channel:** `runtime.connect` ports for build event streams; `runtime.sendMessage` for one-shot status reads.
-  - **Rate limit:** hardcoded 30% of 700 rpm (~286ms between requests). `X-Rate-Limit-Remaining` read opportunistically.
+  - **Rate limit:** hardcoded 30% of 700 rpm (~286ms between requests) — known wrong on lowest plan tier (#12), fixed in Phase 8.
 - Public release repo: separate, single init commit; no per-tag history mirrored from this dev repo.
+- v1.1 numbering: continues from v3.0 (ended at Phase 7). v1.1 = Phases 8–10. No reset.

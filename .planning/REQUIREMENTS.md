@@ -37,8 +37,21 @@
 
 ## Traceability
 
-To be filled by the roadmap step — each requirement maps to exactly one phase.
+| Requirement | Phase | Status |
+|---|---|---|
+| RATE-01 | Phase 8 — Safe rate-limit default | Pending |
+| RATE-02 | Phase 8 — Safe rate-limit default | Pending |
+| STATE-01 | Phase 9 — Active vs. inactive records | Pending |
+| STATE-02 | Phase 9 — Active vs. inactive records | Pending |
+| STATE-03 | Phase 9 — Active vs. inactive records | Pending |
+| STATE-04 | Phase 9 — Active vs. inactive records | Pending |
+| DIFF-01 | Phase 10 — Cache freshness signature | Pending |
+| DIFF-02 | Phase 10 — Cache freshness signature | Pending |
+| DIFF-03 | Phase 10 — Cache freshness signature | Pending |
+
+**Coverage:** 9 / 9 requirements mapped (RATE × 2 + STATE × 4 + DIFF × 3). No orphans.
 
 ---
 
 *Created: 2026-05-21 — v1.1 cache & search fixes milestone*
+*Traceability filled: 2026-05-21 — Phases 8–10*
