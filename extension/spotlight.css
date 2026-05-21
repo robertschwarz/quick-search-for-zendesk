@@ -240,6 +240,19 @@ dialog[data-test-id="zas-dialog"] .zas-row--utility {
   border-bottom: 1px solid var(--zas-border);
 }
 
+/* Passive explanatory header rendered above selectable rows by
+   `renderControlHeader`. Not a `role="option"`, so it sits visually
+   apart from the rows it explains. Muted color and tight padding so
+   the row list below remains the focal point. */
+dialog[data-test-id="zas-dialog"] .zas-control-header {
+  list-style: none;
+  padding: 10px 16px 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--zas-section-fg);
+  border-bottom: 1px solid var(--zas-border);
+}
+
 dialog[data-test-id="zas-dialog"] .zas-build-progress {
   list-style: none;
   padding: 20px 16px;

@@ -7,6 +7,7 @@ import {
   renderBuildProgress,
   renderObjectMeta,
   renderControlInfoRow,
+  renderControlHeader,
 } from "./listbox.js";
 import { commitNavigation } from "./navigation.js";
 import { buildDialogElements } from "./dialog-dom.js";
@@ -715,11 +716,12 @@ export const createSpotlight = (opts) => {
     }
 
     // Bare `rpm:` — render one selectable row per tier (D-06 revised
-    // after Phase 8 UAT). Each row's `onActivate` sets that tier and
-    // closes the spotlight. The currently-stored tier is marked
-    // "current"; 200 is always marked "default". `currentTier` may
-    // still be `null` if the dialog opened too recently for the cached
-    // read to land — the rows render anyway, just without the marker.
+    // after Phase 8 UAT). Each row uses `kind: "plain"` so it renders
+    // visually identical to a normal navigation row instead of the
+    // heavier `--action` card; the tier picker reads as "pick one"
+    // rather than "execute this action". `currentTier` may still be
+    // `null` if the dialog opened too recently for the cached read to
+    // land — rows render anyway, just without the "current" marker.
     if (parsed.value === "") {
       filtered = SUPPORTED_TIERS.map((tier) => {
         /** @type {string[]} */
@@ -730,6 +732,7 @@ export const createSpotlight = (opts) => {
           label: "rpm:" + tier,
           url: "",
           section: marks.join(" · "),
+          kind: /** @type {"plain"} */ ("plain"),
           onActivate: () => {
             void (async () => {
               try {
@@ -753,6 +756,15 @@ export const createSpotlight = (opts) => {
       const idx = currentTier === null ? 0 : SUPPORTED_TIERS.indexOf(currentTier);
       highlight = idx >= 0 ? idx : 0;
       renderListbox(listbox, input, filtered, highlight, selectAt, "No results");
+      // Prepend the rationale header so a first-time user understands
+      // why they're being asked to pick at all. Kept short and factual:
+      // the why (no permission to read headers), the what (you pick),
+      // the safety (capped under each tier's limit). See 08-CONTEXT.md
+      // D-11 for the same framing in JSDoc on rate-limit.js.
+      renderControlHeader(
+        listbox,
+        "To keep this extension low-permission and client-side only, it can't read your Zendesk's rate limits. Set it yourself here — the extension caps its calls under each tier's limit to avoid breaching it.",
+      );
       return;
     }
 

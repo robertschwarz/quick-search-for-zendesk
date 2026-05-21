@@ -85,13 +85,22 @@ export const buildRow = (entry, index, isActive, onSelect) => {
   const row = document.createElement("li");
   const isAction = typeof entry.onActivate === "function";
   const isUtility = entry.kind === "utility";
+  const isPlain = entry.kind === "plain";
   /** @type {string[]} */
   const classes = ["zas-row"];
-  // Utility takes precedence over the action-card styling: a row can
-  // be both actionable and styled-as-utility (the build-all row is the
-  // canonical example), and we want the quiet visual to win.
+  // Style modifier precedence: utility > plain > action.
+  //
+  //   - `"utility"` → quiet single-line row (build-all entrypoint).
+  //   - `"plain"` → opt out of card styling even though the row has
+  //     `onActivate`. Used by rows that ARE actionable but should read
+  //     visually like a normal navigation row (e.g. the `rpm:` tier
+  //     picker — selecting sets a preference, but the per-tier rows
+  //     should look identical to admin-page rows so the user sees them
+  //     as "pick one" rather than "execute this action card").
+  //   - default `--action` card style for build/retry prompts whose
+  //     visual weight is appropriate.
   if (isUtility) classes.push("zas-row--utility");
-  else if (isAction) classes.push("zas-row--action");
+  else if (isAction && !isPlain) classes.push("zas-row--action");
   if (isActive) classes.push("zas-row--active");
   row.className = classes.join(" ");
   row.id = "zas-row-" + index;
@@ -344,6 +353,32 @@ export const renderControlInfoRow = (listbox, input, opts) => {
   li.appendChild(title);
   li.appendChild(detail);
   listbox.appendChild(li);
+};
+
+/**
+ * Prepend a passive explanatory header to a listbox that already has
+ * rendered selectable rows. Used by the `rpm:` tier picker to surface a
+ * one-shot rationale ("why is the user even being asked to pick a rate
+ * limit") above the tier rows.
+ *
+ * Not a `role="option"` — arrow-key navigation skips it; it's a
+ * read-only annotation in the screen-reader sense. `aria-live="polite"`
+ * lets screen readers announce the text without stealing focus from the
+ * input.
+ *
+ * Caller convention: call this AFTER `renderListbox(...)` so the header
+ * lands above the rendered rows.
+ *
+ * @param {HTMLUListElement} listbox
+ * @param {string} text
+ * @returns {void}
+ */
+export const renderControlHeader = (listbox, text) => {
+  const header = document.createElement("li");
+  header.className = "zas-control-header";
+  header.setAttribute("aria-live", "polite");
+  header.textContent = text;
+  listbox.insertBefore(header, listbox.firstChild);
 };
 
 /**
