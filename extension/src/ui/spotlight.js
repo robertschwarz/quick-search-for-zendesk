@@ -14,7 +14,6 @@ import { wireCombobox } from "./combobox.js";
 import { parseQuery } from "../data/object-search.js";
 import { findRoute, ROUTES } from "../data/object-routes.js";
 import { tierFor, setTier, SUPPORTED_TIERS } from "../data/tier-pref.js";
-import { TIER_SHARES, sleepMsForTier } from "../data/rate-limit.js";
 
 /**
  * Spotlight controller — runs inside the extension-origin iframe.
@@ -147,6 +146,24 @@ export const createSpotlight = (opts) => {
   // a single source of truth — when SUPPORTED_TIERS grows, the
   // user-facing string follows.
   const SUPPORTED_TIERS_DISPLAY = SUPPORTED_TIERS.join(", ");
+
+  /**
+   * Cached current rpm tier for the active tenant. Refreshed on every
+   * dialog `open()` and after every successful `setTier`. `null` while
+   * the first read is in flight or when the tenant host is unknown.
+   *
+   * Used in two places:
+   *   - The `rpm` static-discovery row's right-column section (renders
+   *     the current tier alongside "Select your Zendesk Rate Limit").
+   *   - The bare-`rpm:` selector's "current" marker on the matching row.
+   *
+   * Reading from a cache keeps the static-mode render synchronous — the
+   * row appears immediately on dialog open instead of flickering in
+   * after an async tier read.
+   *
+   * @type {200 | 400 | 700 | 2500 | null}
+   */
+  let currentTier = null;
 
   const idleSection = buildAllEntry.section;
 
@@ -396,10 +413,57 @@ export const createSpotlight = (opts) => {
    * @param {string} q
    * @returns {void}
    */
+  /**
+   * Synthesize the `rpm` discovery row for static-mode results. Mirrors
+   * the shape of `prefixEntries` (label + url:"" + section + prefix) so
+   * the existing prefix-autofill branch in `selectAt` activates it:
+   * Enter populates the input with `rpm:` and the bare-`rpm:` selector
+   * renders the four tier rows.
+   *
+   * The section shows the current tier number (e.g. "200") — keeps the
+   * right-column where the user expects category metadata, but uses it
+   * as a one-glance status indicator. `currentTier === null` only on a
+   * very-early type-before-load race; renders "rpm" as a fallback so
+   * the row stays informative.
+   *
+   * @returns {IndexEntry}
+   */
+  const rpmDiscoveryRow = () => ({
+    label: "Select your Zendesk Rate Limit",
+    url: "",
+    // Section format `"N rpm"` keeps the user-visible right column
+    // looking like a status read ("200 rpm") AND makes the row match a
+    // bare "rpm" substring query — `filter.js` matches against
+    // `label + " " + section`. A bare "rpm" fallback covers the early
+    // race where `currentTier` hasn't loaded yet.
+    section: currentTier === null ? "rpm" : currentTier + " rpm",
+    prefix: "rpm",
+  });
+
+  /**
+   * Render path A — static-mode results from the bundled admin index.
+   *
+   * Layout:
+   *   - "Build all object caches" utility row at the top, but only on
+   *     cold-open (empty query) or while a build-all is in flight.
+   *   - Admin pages from `index.json` follow.
+   *   - Prefix-discovery rows + the `rpm` rate-limit-tier discovery row
+   *     are merged in only when the user has typed something — keeps
+   *     the cold-open list uncluttered.
+   *
+   * `applyFilter` is run only over the index + prefix entries; the
+   * pinned utility row (when shown) bypasses filtering so it never
+   * disappears underneath an unrelated query.
+   *
+   * @param {string} q
+   * @returns {void}
+   */
   const renderStatic = (q) => {
     if (dialog !== null) dialog.setAttribute("data-mode", "static");
     const isEmptyQuery = q.trim().length === 0;
-    const filterable = isEmptyQuery ? index : index.concat(prefixEntries);
+    const filterable = isEmptyQuery
+      ? index
+      : index.concat(prefixEntries).concat([rpmDiscoveryRow()]);
     const showBuildAll = isEmptyQuery || buildAllState !== null;
     const head = showBuildAll ? [renderedBuildAllRow()] : [];
     filtered = [...head, ...applyFilter(q, filterable)];
@@ -579,28 +643,6 @@ export const createSpotlight = (opts) => {
   };
 
   /**
-   * Format the effective-rpm + sleep-ms-per-req detail string for a
-   * given tier. Reads `TIER_SHARES[tier]` for the share fraction
-   * (e.g. 200×0.8 = 160 effective rpm) and `sleepMsForTier(tier)` for
-   * the pacing duration. Both sourced from `rate-limit.js` so any
-   * change to the share curve flows here automatically.
-   *
-   * @param {200 | 400 | 700 | 2500} tier
-   * @returns {string}
-   */
-  const tierPacingDetail = (tier) => {
-    const share = TIER_SHARES[tier];
-    const effectiveRpm = Math.round(tier * share);
-    return (
-      "effective " +
-      effectiveRpm +
-      " rpm · " +
-      sleepMsForTier(tier) +
-      "ms/req"
-    );
-  };
-
-  /**
    * Resolve the active tenant hostname via the parent-supplied
    * callback. Returns `null` when the parent didn't pass a callback,
    * or the callback returns `null` (e.g., the iframe is mounted but
@@ -672,33 +714,45 @@ export const createSpotlight = (opts) => {
       return;
     }
 
-    // Bare `rpm:` — show current tier (D-06).
+    // Bare `rpm:` — render one selectable row per tier (D-06 revised
+    // after Phase 8 UAT). Each row's `onActivate` sets that tier and
+    // closes the spotlight. The currently-stored tier is marked
+    // "current"; 200 is always marked "default". `currentTier` may
+    // still be `null` if the dialog opened too recently for the cached
+    // read to land — the rows render anyway, just without the marker.
     if (parsed.value === "") {
-      renderControlInfoRow(listbox, input, {
-        variant: "info",
-        title: "rpm:",
-        detail: "reading current tier…",
+      filtered = SUPPORTED_TIERS.map((tier) => {
+        /** @type {string[]} */
+        const marks = [];
+        if (tier === currentTier) marks.push("current");
+        if (tier === 200) marks.push("default");
+        return {
+          label: "rpm:" + tier,
+          url: "",
+          section: marks.join(" · "),
+          onActivate: () => {
+            void (async () => {
+              try {
+                await setTier(host, tier);
+                currentTier = tier;
+              } catch {
+                // Persisting the tier is best-effort. A throw here is
+                // rare (DB-open failure on a live tenant) and would
+                // otherwise leave the spotlight in a half-state; silent
+                // swallow + close keeps the failure mode consistent
+                // with `tierFor`'s "fall back to default" stance.
+              }
+              close();
+            })();
+          },
+        };
       });
-      void (async () => {
-        const current = await tierFor(host);
-        if (input === null || listbox === null) return;
-        const stillBare = parseQuery(input.value);
-        if (
-          stillBare.kind !== "control" ||
-          stillBare.prefix !== "rpm" ||
-          stillBare.value !== ""
-        ) {
-          return;
-        }
-        renderControlInfoRow(listbox, input, {
-          variant: "info",
-          title: "rpm: " + current,
-          detail:
-            tierPacingDetail(current) +
-            " · valid: " +
-            SUPPORTED_TIERS_DISPLAY,
-        });
-      })();
+      // Preselect the current row so Enter is a no-op confirm (rather
+      // than re-saving). Falls back to the first row (200) when the
+      // cache hasn't loaded yet.
+      const idx = currentTier === null ? 0 : SUPPORTED_TIERS.indexOf(currentTier);
+      highlight = idx >= 0 ? idx : 0;
+      renderListbox(listbox, input, filtered, highlight, selectAt, "No results");
       return;
     }
 
@@ -753,10 +807,11 @@ export const createSpotlight = (opts) => {
       ) {
         return;
       }
+      currentTier = tier;
       renderControlInfoRow(listbox, input, {
         variant: "ok",
         title: "rpm: " + tier + " · saved",
-        detail: tierPacingDetail(tier),
+        detail: "",
       });
     })();
   };
@@ -929,6 +984,35 @@ export const createSpotlight = (opts) => {
       input.select();
     }
     loadAllCacheMeta();
+    refreshCurrentTier();
+  };
+
+  /**
+   * Lazy-read the active tenant's rpm tier into `currentTier`. Called
+   * on every dialog open so the static-mode `rpm` row's right-column
+   * value reflects any tier change made since the last open (including
+   * changes made from another tab on the same tenant). Tenant host may
+   * be null on the very first cold open (parent hasn't sent `zas-show`
+   * payload yet); in that case the read is skipped and `currentTier`
+   * stays at whatever it was — the row falls back to rendering "rpm"
+   * in the section until a real value lands.
+   *
+   * Fire-and-forget by design: the listbox is fully usable before the
+   * read resolves; once it does we re-render only if the user is still
+   * on the static-mode listing so the new value appears without a
+   * jarring relayout.
+   *
+   * @returns {void}
+   */
+  const refreshCurrentTier = () => {
+    const host = resolveTenantHost();
+    if (host === null) return;
+    void tierFor(host).then((t) => {
+      currentTier = t;
+      if (input === null) return;
+      const parsed = parseQuery(input.value);
+      if (parsed.kind === "static") refilter(input.value);
+    });
   };
 
   /**
