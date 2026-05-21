@@ -29,7 +29,7 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|---|---|---|---|
-| 8 | Safe rate-limit default | 1/4 | In Progress|  |
+| 8 | Safe rate-limit default | Tier-aware pacing replaces the hardcoded 700rpm baseline; user picks tier via `rpm:N` spotlight prefix; second-429 throw suggests next-lower tier | RATE-01, RATE-02 | 3 |
 | 9 | Active vs. inactive records | Search defaults to active records; user can opt in to inactive ones in-spotlight, with clear visual distinction | STATE-01, STATE-02, STATE-03, STATE-04 | 4 |
 | 10 | Cache freshness signature | Cache freshness check detects renames and equal-count churn; user sees a stale-cache signal in the spotlight | DIFF-01, DIFF-02, DIFF-03 | 3 |
 
@@ -56,7 +56,7 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 - [x] 08-01-PLAN.md — Tier model + per-tenant tier persistence
 - [x] 08-02-PLAN.md — Control-prefix dispatch in object-search.js
 - [x] 08-03-PLAN.md — rpm: handler + non-navigable info row
-- [ ] 08-04-PLAN.md — Wire tier into fetch loop + 429 next-lower-tier hint
+- [x] 08-04-PLAN.md — Wire tier into fetch loop + 429 next-lower-tier hint
 
 ### Phase 9: Active vs. inactive records
 
@@ -89,6 +89,6 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 8. Safe rate-limit default | 3/4 | In Progress | — |
+| 8. Safe rate-limit default | 4/4 | Complete | 2026-05-21 |
 | 9. Active vs. inactive records | 0/0 | Not started | — |
 | 10. Cache freshness signature | 0/0 | Not started | — |

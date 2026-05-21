@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Cache & search fixes
 status: executing
-last_updated: "2026-05-21T22:00:00.000Z"
-last_activity: 2026-05-21 -- 08-03 complete: rpm: handler + non-navigable info row
+last_updated: "2026-05-21T21:12:06Z"
+last_activity: 2026-05-21 -- 08-04 complete: tier-aware fetchAllPages + D-10 rpm: hint; Phase 8 shipped
 progress:
   total_phases: 3
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 4
-  completed_plans: 3
-  percent: 0
+  completed_plans: 4
+  percent: 33
 ---
 
 # Project State
@@ -21,10 +21,10 @@ progress:
 
 ## Current Position
 
-Phase: 08 (safe-rate-limit-default) — EXECUTING
-Plan: 4 of 4
-Status: Executing — 08-03 done (rpm: handler + non-navigable info row)
-Last activity: 2026-05-21 -- 08-03 complete: 037cdb3 (spotlight rpm: control branch wired)
+Phase: 08 (safe-rate-limit-default) — COMPLETE
+Plan: 4 of 4 — DONE
+Status: Phase 8 shipped; v1.1 ready for Phase 9 (Active vs. inactive records)
+Last activity: 2026-05-21 -- 08-04 complete: e8566c7 (widen throttleBeforeNext + nextLowerTier), 7331c0b (tier-aware fetchAllPages + D-10 hint)
 
 ### Quick Tasks Completed
 
@@ -51,6 +51,6 @@ Last activity: 2026-05-21 — v1.1 roadmap created
   - **Modal:** extension-origin iframe (`chrome-extension://<id>/spotlight.html`); page DOM is touched only by a single `<iframe>` element.
   - **Search corpora:** static admin-page index (bundled JSON) for bare queries; per-tenant IndexedDB cache for object queries (`trigger:foo`, etc.). 12 object types supported.
   - **SW ↔ iframe channel:** `runtime.connect` ports for build event streams; `runtime.sendMessage` for one-shot status reads.
-  - **Rate limit:** hardcoded 30% of 700 rpm (~286ms between requests) — known wrong on lowest plan tier (#12), fixed in Phase 8.
+  - **Rate limit:** tier-aware (Phase 8 / v1.1) — per-tenant rpm tier picked via `rpm:N` spotlight prefix; default 200rpm × 80%; share curve {200:80%, 400:60%, 700:40%, 2500:30%}; second 429 throws an Error with a copy-pasteable next-lower `rpm:N` hint.
 - Public release repo: separate, single init commit; no per-tag history mirrored from this dev repo.
 - v1.1 numbering: continues from v3.0 (ended at Phase 7). v1.1 = Phases 8–10. No reset.
