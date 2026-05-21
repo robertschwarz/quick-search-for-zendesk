@@ -1,13 +1,30 @@
+---
+gsd_state_version: 1.0
+milestone: v1.1
+milestone_name: Cache & search fixes
+status: planning
+last_updated: "2026-05-21T20:12:25.333Z"
+last_activity: 2026-05-21
+progress:
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
+---
+
 # Project State
 
 **Project:** Zendesk Admin Shortcuts
-**Active milestone:** none — between milestones (v3 closed 2026-05-06)
-**Status:** v3 — Object Search shipped. v1.0.0 public release live on Chrome Web Store and Firefox AMO (2026-05-21).
+**Active milestone:** v1.1 — Cache & search fixes
+**Status:** Defining requirements. Addresses GitHub issues #7, #8, #12 against v1.0 public release.
 
 ## Current Position
 
-- **Last shipped:** v3 — Object Search, 2026-05-06. See `.planning/MILESTONES.md` for the full entry. Manifest at 1.0.0 → live on [Chrome Web Store](https://chromewebstore.google.com/detail/zendesk-admin-shortcuts/lamldmgmhblppcmfdocolflkljheplea) and [Firefox AMO](https://addons.mozilla.org/en-US/firefox/addon/zendesk-admin-shortcuts/) as of 2026-05-21.
-- **Next action:** `/gsd-new-milestone` to start the next cycle.
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-05-21 — Milestone v1.1 started
 
 ### Quick Tasks Completed
 

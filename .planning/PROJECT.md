@@ -37,23 +37,43 @@ Zendesk's new UI ships its own Cmd/Ctrl+K shortcut, but the listener is bound on
 - MIT License — anyone can use, fork, modify, redistribute for any purpose.
 - Author takes **zero responsibility and zero liability** for any use, damage, data loss, or other consequence. Standard MIT disclaimer applies.
 
+## Current Milestone: v1.1 — Cache & search fixes
+
+**Goal:** Address the three open GitHub issues filed against v1.0 cache/search (excluding #9).
+
+**Issues in scope:**
+- **#12** — Rate limiter default of 700 rpm is wrong for non-Enterprise plans (lowest tier is 10 rpm).
+- **#8** — Search mixes active and inactive records with no distinction; inactive items add noise.
+- **#7** — Cache freshness check compares only record count; misses renames, swaps, equal-size churn.
+
+**Out of scope:** #9 (single manifest for Chrome + Firefox).
+
 ## Requirements
 
-### Validated
+### Validated (v2.0 — Spotlight, shipped 2026-05-04)
 
-(None yet — v2 is the active milestone.)
+- [x] Alt+K opens a spotlight overlay on any `*.zendesk.com` page (including inside iframes)
+- [x] Alt+K closes the overlay if already open (toggle); Esc also closes
+- [x] Overlay is a native `<dialog>` with backdrop, focus trap, ARIA combobox
+- [x] Typing filters a hardcoded admin-page index by case-insensitive substring
+- [x] ArrowUp/Down move the highlight; Enter navigates same tab; Cmd/Ctrl+Enter opens new tab
+- [x] Auto light/dark theme via `prefers-color-scheme`
+- [x] Hardcoded JSON index covers all major Admin Center sections
+- [x] MV3, content script with `all_frames: true`
+- [x] Works on Chromium and Firefox (Safari untested)
 
-### Active (v2 — Spotlight)
+### Validated (v3.0 — Object Search, shipped 2026-05-06)
 
-- [ ] Alt+K opens a spotlight overlay on any `*.zendesk.com` page (including inside iframes)
-- [ ] Alt+K closes the overlay if already open (toggle); Esc also closes
-- [ ] Overlay is a native `<dialog>` with backdrop, focus trap, ARIA combobox
-- [ ] Typing filters a hardcoded admin-page index by case-insensitive substring
-- [ ] ArrowUp/Down move the highlight; Enter navigates same tab; Cmd/Ctrl+Enter opens new tab
-- [ ] Auto light/dark theme via `prefers-color-scheme`
-- [ ] Hardcoded JSON index covers all major Admin Center sections
-- [ ] MV3, content script with `all_frames: true`
-- [ ] Works on Chromium, Firefox, Safari
+- [x] Per-tenant IndexedDB cache (`zas-cache:<hostname>`) with one store per object type
+- [x] Prefix-driven search (`trigger:`, `macro:`, `view:`, …) over cached records
+- [x] 12 object types supported via `ROUTES` registry (triggers, automations, macros, views, groups, SLA policies, ticket forms, ticket fields, user fields, organization fields, custom roles, dynamic content)
+- [x] In-spotlight cache build with live progress, "Last built" indicator, count-based rebuild
+- [x] Tab-autocomplete on prefixes; build-all utility row
+- [x] Rate-limit pacing at 30% of 700 rpm (~286ms between requests)
+
+### Active (v1.1 — REQ-IDs filled by REQUIREMENTS.md)
+
+To be defined during requirements step.
 
 ### Out of Scope
 
@@ -82,7 +102,9 @@ Zendesk's new UI ships its own Cmd/Ctrl+K shortcut, but the listener is bound on
 ## Milestones
 
 - **v1 — Cmd+K focus** (abandoned, archived in `.planning/milestones/v1/`). Wrong target — Zendesk's native Cmd+K is iframe-broken; we'd have collided with it.
-- **v2 — Spotlight** (active). Alt+K spotlight overlay, hardcoded admin index, vanilla stack.
+- **v2.0 — Spotlight** (shipped 2026-05-04). Alt+K spotlight overlay, hardcoded admin index, vanilla stack.
+- **v3.0 — Object Search** (shipped 2026-05-06). Per-tenant IndexedDB cache, prefix search across 12 object types. Manifest 1.0.0 live on Chrome Web Store + Firefox AMO (2026-05-21).
+- **v1.1 — Cache & search fixes** (active). Address #7, #8, #12.
 
 ## Evolution
 
@@ -100,4 +122,4 @@ This document evolves at phase transitions and milestone boundaries.
 3. Audit Out of Scope — reasons still valid?
 
 ---
-*Last updated: 2026-05-04 — v2-spotlight milestone start*
+*Last updated: 2026-05-21 — v1.1 cache & search fixes milestone start*
