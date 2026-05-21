@@ -8,7 +8,7 @@ last_activity: 2026-05-21 — v1.1 roadmap created (Phases 8–10, 10/10 require
 progress:
   total_phases: 3
   completed_phases: 0
-  total_plans: 0
+  total_plans: 4
   completed_plans: 0
   percent: 0
 ---
