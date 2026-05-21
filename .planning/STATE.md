@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Cache & search fixes
 status: executing
-last_updated: "2026-05-21T21:12:06Z"
-last_activity: 2026-05-21 -- 08-04 complete: tier-aware fetchAllPages + D-10 rpm: hint; Phase 8 shipped
+last_updated: "2026-05-22T00:00:00Z"
+last_activity: 2026-05-22 -- Phase 8 UAT passed; cleared to start Phase 9 (Active vs. inactive records)
 progress:
   total_phases: 3
   completed_phases: 1
@@ -21,17 +21,12 @@ progress:
 
 ## Current Position
 
-Phase: 08 (safe-rate-limit-default) — COMPLETE (pending human UAT)
+Phase: 08 (safe-rate-limit-default) — COMPLETE ✓ (human UAT passed 2026-05-22)
 Plan: 4 of 4 — DONE
-Status: Phase 8 code shipped + reviewed + 5 warnings fixed + pushed. **DO NOT auto-advance to Phase 9.**
-Last activity: 2026-05-21 -- WR-01..WR-05 fixes committed (cb9d590..4467ffa), pushed to origin
+Status: Phase 8 shipped + reviewed + UAT-approved. Ready for Phase 9 (Active vs. inactive records).
+Last activity: 2026-05-22 -- UAT iteration: row-per-tier picker, normal-row CSS, reactive current marker, rationale header, per-plan doc link (commits d45d8dc..162b8df)
 
-> **NEXT-SESSION GATE — read before any /gsd-progress action:**
-> Next step is NOT Phase 9. Human UAT + code approval of Phase 8 is required first.
-> - Manually exercise `rpm:` prefix (set/show/invalid) in the loaded extension
-> - Verify cache build on a real low-tier tenant completes without 429s (RATE-01 acceptance)
-> - Review the 7 touched source files + 6 review/fix commits before approving
-> Only after explicit approval should Phase 9 (Active vs. inactive records) be planned.
+**Next step:** `/gsd-discuss-phase 9` → `/gsd-plan-phase 9` → `/gsd-execute-phase 9`.
 
 ### Quick Tasks Completed
 
