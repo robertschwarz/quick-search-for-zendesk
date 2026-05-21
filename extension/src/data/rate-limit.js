@@ -175,18 +175,24 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  *         the fast path remains live if Zendesk's expose-list widens),
  *         and remaining has dropped below 70%, sleep until reset
  *         (`RateLimit-Reset`, seconds; falls back to a full minute when
- *         absent).
- *       * Otherwise sleep `sleepMsForTier(DEFAULT_TIER_FOR_PACING)` —
- *         paces our share of the resolved tier. Plan 04 will widen this
- *         signature to accept a resolved tier from `tier-pref.js`; the
- *         current 1-arg form computes against `DEFAULT_TIER_FOR_PACING`
- *         (200 rpm) as a placeholder so the build path still functions
- *         safely while Plan 04 is in flight.
+ *         absent). The D-12 opportunistic branch is independent of the
+ *         resolved tier — it always defers to the wire-level headers
+ *         when available.
+ *       * Otherwise sleep `sleepMsForTier(tier)` — paces our share of
+ *         the active tenant's rpm tier.
  *
  * @param {Headers | null} previousHeaders
+ * @param {number} tier
+ *   Resolved Zendesk plan rpm tier for the active tenant. Caller
+ *   (object-fetch.js) reads this once at the top of the page loop via
+ *   `tierFor(tenantHost)` so we make one IDB read per build, not one
+ *   per page. The value is trusted — callers resolve via
+ *   `tier-pref.tierFor`, which always returns a member of
+ *   `SUPPORTED_TIERS`. `sleepMsForTier` carries a defensive `??`
+ *   fallback for an out-of-set tier anyway.
  * @returns {Promise<void>}
  */
-export const throttleBeforeNext = async (previousHeaders) => {
+export const throttleBeforeNext = async (previousHeaders, tier) => {
   if (previousHeaders === null) return;
 
   const total = readNumericHeader(previousHeaders, "X-Rate-Limit");
@@ -206,5 +212,38 @@ export const throttleBeforeNext = async (previousHeaders) => {
     return;
   }
 
-  await sleep(sleepMsForTier(DEFAULT_TIER_FOR_PACING));
+  await sleep(sleepMsForTier(tier));
+};
+
+/**
+ * Next-lower-tier mapping used to build the D-10 hint string when a
+ * cache build hits a second consecutive 429. Pure function; no DOM, no
+ * IDB. The mapping is encoded as a frozen object literal rather than
+ * derived by sorting `SUPPORTED_TIERS` — the set is small and explicit
+ * is clearer.
+ *
+ * Behavior:
+ *
+ *   - `2500 → 700`
+ *   - `700  → 400`
+ *   - `400  → 200`
+ *   - `200  → 200` (already the floor; return self)
+ *   - anything outside `SUPPORTED_TIERS` → `200` (safe floor)
+ *
+ * Consumer: `object-fetch.js`'s second-429 error path embeds the
+ * returned tier in a copy-pasteable `rpm:N` hint, so the user can type
+ * the suggestion straight into the spotlight to step down.
+ *
+ * @param {number} tier
+ * @returns {number}
+ */
+export const nextLowerTier = (tier) => {
+  /** @type {Readonly<Record<number, number>>} */
+  const mapping = Object.freeze({
+    2500: 700,
+    700: 400,
+    400: 200,
+    200: 200,
+  });
+  return mapping[tier] ?? 200;
 };
