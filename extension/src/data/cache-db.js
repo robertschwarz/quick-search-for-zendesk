@@ -185,15 +185,34 @@ const installSchema = (db) => {
  */
 export const openCacheDb = (tenantHost) =>
   new Promise((resolve, reject) => {
+    let settled = false;
     const request = indexedDB.open(dbNameFor(tenantHost), DB_VERSION);
     request.addEventListener("upgradeneeded", () => {
       installSchema(request.result);
     });
-    request.addEventListener("success", () => resolve(request.result));
-    request.addEventListener("error", () => reject(request.error));
-    request.addEventListener("blocked", () =>
-      reject(new Error("zas: indexedDB open blocked by another connection")),
-    );
+    // `blocked` fires *while waiting* for other connections to close;
+    // it is not a terminal failure — `success` may still fire later
+    // when the conflicting connection closes. If that happens after
+    // we've already rejected the Promise, close the late-arriving
+    // handle so it doesn't leak as a zombie connection.
+    request.addEventListener("success", () => {
+      if (settled) {
+        request.result.close();
+        return;
+      }
+      settled = true;
+      resolve(request.result);
+    });
+    request.addEventListener("error", () => {
+      if (settled) return;
+      settled = true;
+      reject(request.error);
+    });
+    request.addEventListener("blocked", () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error("zas: indexedDB open blocked by another connection"));
+    });
   });
 
 /**
