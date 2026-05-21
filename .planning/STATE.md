@@ -21,10 +21,17 @@ progress:
 
 ## Current Position
 
-Phase: 08 (safe-rate-limit-default) — COMPLETE
+Phase: 08 (safe-rate-limit-default) — COMPLETE (pending human UAT)
 Plan: 4 of 4 — DONE
-Status: Phase 8 shipped; v1.1 ready for Phase 9 (Active vs. inactive records)
-Last activity: 2026-05-21 -- 08-04 complete: e8566c7 (widen throttleBeforeNext + nextLowerTier), 7331c0b (tier-aware fetchAllPages + D-10 hint)
+Status: Phase 8 code shipped + reviewed + 5 warnings fixed + pushed. **DO NOT auto-advance to Phase 9.**
+Last activity: 2026-05-21 -- WR-01..WR-05 fixes committed (cb9d590..4467ffa), pushed to origin
+
+> **NEXT-SESSION GATE — read before any /gsd-progress action:**
+> Next step is NOT Phase 9. Human UAT + code approval of Phase 8 is required first.
+> - Manually exercise `rpm:` prefix (set/show/invalid) in the loaded extension
+> - Verify cache build on a real low-tier tenant completes without 429s (RATE-01 acceptance)
+> - Review the 7 touched source files + 6 review/fix commits before approving
+> Only after explicit approval should Phase 9 (Active vs. inactive records) be planned.
 
 ### Quick Tasks Completed
 
