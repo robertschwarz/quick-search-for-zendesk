@@ -994,10 +994,12 @@ export const createSpotlight = (opts) => {
     // is now stale.
     objectCaches.delete(prefix);
     // Update the all-meta map so the build-all utility row reflects
-    // the new builtAt without waiting for the next dialog open.
-    if (builtAt !== null) {
-      allCacheMeta.set(prefix, { builtAt, count });
-    }
+    // the new builtAt without waiting for the next dialog open. We
+    // intentionally set even when `builtAt === null` (malformed SW
+    // reply) — `mostRecentBuiltAt` already filters nulls out, and
+    // keeping the stale pre-build timestamp would mislead the user
+    // into thinking the rebuild succeeded.
+    allCacheMeta.set(prefix, { builtAt, count });
     if (input === null) return;
     const parsed = parseQuery(input.value);
     if (parsed.kind === "object" && parsed.prefix === prefix) {
