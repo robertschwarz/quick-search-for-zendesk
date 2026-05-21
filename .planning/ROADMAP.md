@@ -55,7 +55,7 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 **Plans**: 4 plans
 - [x] 08-01-PLAN.md — Tier model + per-tenant tier persistence
 - [x] 08-02-PLAN.md — Control-prefix dispatch in object-search.js
-- [ ] 08-03-PLAN.md — rpm: handler + non-navigable info row
+- [x] 08-03-PLAN.md — rpm: handler + non-navigable info row
 - [ ] 08-04-PLAN.md — Wire tier into fetch loop + 429 next-lower-tier hint
 
 ### Phase 9: Active vs. inactive records
@@ -89,6 +89,6 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 8. Safe rate-limit default | 2/4 | In Progress | — |
+| 8. Safe rate-limit default | 3/4 | In Progress | — |
 | 9. Active vs. inactive records | 0/0 | Not started | — |
 | 10. Cache freshness signature | 0/0 | Not started | — |

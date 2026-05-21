@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Cache & search fixes
 status: executing
-last_updated: "2026-05-21T21:30:00.000Z"
-last_activity: 2026-05-21 -- 08-02 complete: control-prefix dispatch in object-search.js
+last_updated: "2026-05-21T22:00:00.000Z"
+last_activity: 2026-05-21 -- 08-03 complete: rpm: handler + non-navigable info row
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 4
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -22,9 +22,9 @@ progress:
 ## Current Position
 
 Phase: 08 (safe-rate-limit-default) — EXECUTING
-Plan: 3 of 4
-Status: Executing — 08-02 done (control-prefix dispatch in object-search.js)
-Last activity: 2026-05-21 -- 08-02 complete: 9db671d (object-search.js parseQuery + CONTROL_PREFIXES)
+Plan: 4 of 4
+Status: Executing — 08-03 done (rpm: handler + non-navigable info row)
+Last activity: 2026-05-21 -- 08-03 complete: 037cdb3 (spotlight rpm: control branch wired)
 
 ### Quick Tasks Completed
 
