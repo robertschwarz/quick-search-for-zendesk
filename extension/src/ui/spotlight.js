@@ -6,17 +6,20 @@ import {
   renderListbox,
   renderBuildProgress,
   renderObjectMeta,
+  renderControlInfoRow,
 } from "./listbox.js";
 import { commitNavigation } from "./navigation.js";
 import { buildDialogElements } from "./dialog-dom.js";
 import { wireCombobox } from "./combobox.js";
 import { parseQuery } from "../data/object-search.js";
 import { findRoute, ROUTES } from "../data/object-routes.js";
+import { tierFor, setTier, SUPPORTED_TIERS } from "../data/tier-pref.js";
+import { TIER_SHARES, sleepMsForTier } from "../data/rate-limit.js";
 
 /**
  * Spotlight controller — runs inside the extension-origin iframe.
  *
- * Two search modes:
+ * Three search modes:
  *
  *   - **Static** (no prefix in input): filters the bundled admin
  *     index. The default mode, behaves exactly as v0.3.0 did.
@@ -27,6 +30,11 @@ import { findRoute, ROUTES } from "../data/object-routes.js";
  *     `cancelBuild(prefix)`. Build progress/done/error events arrive
  *     as `onCacheProgress` / `onCacheDone` / `onCacheError` calls
  *     from the parent (`spotlight-app.js`).
+ *   - **Control** (`prefix:rest` where `prefix` is a registered control
+ *     prefix in `object-search.js#CONTROL_PREFIXES`): in-spotlight
+ *     controls that mutate per-tenant preferences and echo
+ *     confirmation — no settings UI, no navigation. Current entries:
+ *     `rpm:` (set / show the per-tenant rpm tier via `tier-pref.js`).
  *
  * Mode-flip rules: the moment a recognized prefix is typed we switch
  * to object mode for that prefix. Bare input → static mode. The two
@@ -81,6 +89,17 @@ import { findRoute, ROUTES } from "../data/object-routes.js";
  *   harmless (treated as "nothing built yet").
  * @property {(prefix: string) => void} requestBuild
  * @property {(prefix: string) => void} cancelBuild
+ * @property {(() => string | null)=} tenantHost
+ *   Optional callback returning the active tenant hostname, or `null`
+ *   when not yet known. A callback (not a static string) so the parent
+ *   can update the value when the tab navigates between
+ *   `*.zendesk.com` subdomains while the iframe stays mounted.
+ *
+ *   Required for the `rpm:` control prefix (per-tenant tier
+ *   persistence keys on hostname). When undefined or returning null,
+ *   `renderControl` renders an error row asking the user to open the
+ *   spotlight from a Zendesk page — so the controller stays usable
+ *   for static/object search even if the parent hasn't been updated.
  */
 
 /**
@@ -119,7 +138,15 @@ export const createSpotlight = (opts) => {
     getAllCacheMeta,
     requestBuild,
     cancelBuild,
+    tenantHost,
   } = opts;
+
+  // Comma-separated literal "200, 400, 700, 2500" derived from the
+  // canonical SUPPORTED_TIERS array in tier-pref.js. Surfaced verbatim
+  // in info/error rows for the `rpm:` control so the valid set stays
+  // a single source of truth — when SUPPORTED_TIERS grows, the
+  // user-facing string follows.
+  const SUPPORTED_TIERS_DISPLAY = SUPPORTED_TIERS.join(", ");
 
   const idleSection = buildAllEntry.section;
 
@@ -553,6 +580,189 @@ export const createSpotlight = (opts) => {
   };
 
   /**
+   * Format the effective-rpm + sleep-ms-per-req detail string for a
+   * given tier. Reads `TIER_SHARES[tier]` for the share fraction
+   * (e.g. 200×0.8 = 160 effective rpm) and `sleepMsForTier(tier)` for
+   * the pacing duration. Both sourced from `rate-limit.js` so any
+   * change to the share curve flows here automatically.
+   *
+   * @param {200 | 400 | 700 | 2500} tier
+   * @returns {string}
+   */
+  const tierPacingDetail = (tier) => {
+    const share = TIER_SHARES[tier];
+    const effectiveRpm = Math.round(tier * share);
+    return (
+      "effective " +
+      effectiveRpm +
+      " rpm · " +
+      sleepMsForTier(tier) +
+      "ms/req"
+    );
+  };
+
+  /**
+   * Resolve the active tenant hostname via the parent-supplied
+   * callback. Returns `null` when the parent didn't pass a callback,
+   * or the callback returns `null` (e.g., the iframe is mounted but
+   * the parent hasn't sent its first `zas-show` payload yet). The
+   * `rpm:` handler converts a null result into a user-visible error
+   * row rather than throwing — keeps the control gracefully
+   * non-functional instead of breaking the spotlight outright.
+   *
+   * @returns {string | null}
+   */
+  const resolveTenantHost = () => {
+    if (tenantHost === undefined) return null;
+    const host = tenantHost();
+    return typeof host === "string" && host.length > 0 ? host : null;
+  };
+
+  /**
+   * Render path C — control mode. Handles the three `rpm:` render
+   * states per 08-CONTEXT.md D-04, D-05, D-06:
+   *
+   *   - Bare `rpm:` → info row showing current tier + valid set (D-06).
+   *   - `rpm:N` with N in {200, 400, 700, 2500} → persist tier and
+   *     echo confirmation (D-05 valid branch).
+   *   - `rpm:N` with N outside the valid set → error row listing
+   *     accepted values; nothing persisted (D-05 invalid branch).
+   *
+   * Pre-empts `renderObject` / `renderStatic` because control prefixes
+   * dispatch on `parsed.kind === "control"` from `parseQuery`.
+   *
+   * Filtered + highlight are zeroed before any render so Enter is a
+   * no-op (the row is non-navigable by design, but `selectAt`
+   * defending against a stale index is cheaper than reasoning about
+   * timing).
+   *
+   * Async-write protection: after a `tierFor` / `setTier` resolves we
+   * re-parse the current input value and abort the render if the user
+   * has typed past `rpm:` in the meantime. Same idiom as
+   * `loadCacheAndRerender` — prevents a stale write from clobbering
+   * the listbox while the user is mid-query.
+   *
+   * @param {{ prefix: string, value: string, valid: boolean }} parsed
+   * @returns {void}
+   */
+  const renderControl = (parsed) => {
+    if (dialog !== null) dialog.setAttribute("data-mode", "control");
+    if (listbox === null || input === null) return;
+    filtered = [];
+    highlight = 0;
+
+    // Safety net: only `rpm` is registered today, but the parser will
+    // route any future control prefix here too. Surface unknown
+    // prefixes as an error rather than silently no-op'ing.
+    if (parsed.prefix !== "rpm") {
+      renderControlInfoRow(listbox, input, {
+        variant: "error",
+        title: "Unknown control",
+        detail: parsed.prefix + ":",
+      });
+      return;
+    }
+
+    const host = resolveTenantHost();
+    if (host === null) {
+      renderControlInfoRow(listbox, input, {
+        variant: "error",
+        title: "Tenant hostname unavailable",
+        detail: "Open the spotlight from a Zendesk page and retry.",
+      });
+      return;
+    }
+
+    // Bare `rpm:` — show current tier (D-06).
+    if (parsed.value === "") {
+      renderControlInfoRow(listbox, input, {
+        variant: "info",
+        title: "rpm:",
+        detail: "reading current tier…",
+      });
+      void (async () => {
+        const current = await tierFor(host);
+        if (input === null || listbox === null) return;
+        const stillBare = parseQuery(input.value);
+        if (
+          stillBare.kind !== "control" ||
+          stillBare.prefix !== "rpm" ||
+          stillBare.value !== ""
+        ) {
+          return;
+        }
+        renderControlInfoRow(listbox, input, {
+          variant: "info",
+          title: "rpm: " + current,
+          detail:
+            tierPacingDetail(current) +
+            " · valid: " +
+            SUPPORTED_TIERS_DISPLAY,
+        });
+      })();
+      return;
+    }
+
+    // Invalid value (D-05 invalid branch). Validator already ran in
+    // parseQuery; nothing is persisted.
+    if (!parsed.valid) {
+      renderControlInfoRow(listbox, input, {
+        variant: "error",
+        title: "Unsupported tier: " + parsed.value,
+        detail: "valid: " + SUPPORTED_TIERS_DISPLAY,
+      });
+      return;
+    }
+
+    // Valid value (D-05 valid branch). parsed.value is guaranteed to
+    // be one of the supported-tier strings by the parser; Number()
+    // produces 200 | 400 | 700 | 2500 verbatim.
+    const tierNum = Number(parsed.value);
+    /** @type {200 | 400 | 700 | 2500} */
+    // SUPPORTED_TIERS membership is enforced by the parser's
+    // RPM_VALID_VALUES list; this cast narrows to the union for the
+    // pacing-detail helper.
+    const tier =
+      tierNum === 200 || tierNum === 400 || tierNum === 700 || tierNum === 2500
+        ? tierNum
+        : 200;
+    renderControlInfoRow(listbox, input, {
+      variant: "info",
+      title: "rpm: " + tier,
+      detail: "saving…",
+    });
+    void (async () => {
+      try {
+        await setTier(host, tier);
+      } catch (err) {
+        if (input === null || listbox === null) return;
+        const message =
+          err instanceof Error ? err.message : "unknown error";
+        renderControlInfoRow(listbox, input, {
+          variant: "error",
+          title: "Couldn't save tier",
+          detail: message,
+        });
+        return;
+      }
+      if (input === null || listbox === null) return;
+      const stillSame = parseQuery(input.value);
+      if (
+        stillSame.kind !== "control" ||
+        stillSame.prefix !== "rpm" ||
+        stillSame.value !== parsed.value
+      ) {
+        return;
+      }
+      renderControlInfoRow(listbox, input, {
+        variant: "ok",
+        title: "rpm: " + tier + " · saved",
+        detail: tierPacingDetail(tier),
+      });
+    })();
+  };
+
+  /**
    * Compute the prefix-autocomplete suggestion for the current input.
    *
    * Suggestion fires only when:
@@ -631,10 +841,16 @@ export const createSpotlight = (opts) => {
    */
   const refilter = (q) => {
     const parsed = parseQuery(q);
-    if (parsed.kind === "static") {
-      renderStatic(q);
-    } else {
-      renderObject(parsed.prefix, parsed.query);
+    switch (parsed.kind) {
+      case "static":
+        renderStatic(q);
+        break;
+      case "object":
+        renderObject(parsed.prefix, parsed.query);
+        break;
+      case "control":
+        renderControl(parsed);
+        break;
     }
     currentSuggestion = parsed.kind === "static" ? computeSuggestion(q) : "";
     paintGhost(q, currentSuggestion);

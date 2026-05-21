@@ -68,7 +68,7 @@ import { SUPPORTED_TIERS } from "./tier-pref.js";
  *
  * @type {Readonly<Record<number, number>>}
  */
-const TIER_SHARES = Object.freeze({
+export const TIER_SHARES = Object.freeze({
   200: 0.8,
   400: 0.6,
   700: 0.4,
