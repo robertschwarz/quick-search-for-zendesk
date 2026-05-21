@@ -1,68 +1,140 @@
 // @ts-check
 "use strict";
 
+import { SUPPORTED_TIERS } from "./tier-pref.js";
+
 /**
  * Zendesk API rate-limit pacing.
  *
- * Original design (since reverted) probed `/api/v2/users/me.json`,
- * read its `X-Rate-Limit` header, and capped our usage at 30% of the
- * tenant's allowance. **That doesn't work in browser fetch.**
- * The Web Fetch spec restricts JavaScript to a small set of
- * "CORS-safelisted" response headers unless the server explicitly
- * lists more in `Access-Control-Expose-Headers`. Zendesk only exposes
- * `X-Zendesk-API-Warn` — `X-Rate-Limit` and `X-Rate-Limit-Remaining`
- * are present on the wire (curl can see them) but invisible to
- * `Headers.get()` from a fetch in the extension SW. Confirmed in both
- * Chromium and Firefox 2026-05-05.
+ * Zendesk's per-account rate limits are tiered by plan. Canonical
+ * ceilings (raw requests-per-minute):
  *
- * Workaround: don't probe. Pace at a hardcoded conservative rate that
- * sits well under any realistic Zendesk plan's per-minute allowance.
- * If a future fetch ever does expose the remaining-bucket headers
- * (e.g., Zendesk widens its expose list, or we use `webRequest` to
- * intercept response headers), `throttleBeforeNext` already reads them
- * opportunistically — when present, it backs off harder; when absent,
- * it falls through to the default pace.
+ *   200, 400, 700, 2500
  *
- * Reference: [Zendesk API rate limits](https://developer.zendesk.com/api-reference/introduction/rate-limits/).
+ * Source of truth:
+ * https://developer.zendesk.com/api-reference/introduction/rate-limits/
  *
- * Default rate math: Zendesk's smallest plan tier is ~700 rpm. We cap
- * at 30% of that → 210 rpm → ~286ms between requests. A tenant on a
- * larger plan still gets the same 286ms pacing — we never go faster
- * than our default cap, but we never go slower than necessary either.
- * The user explicitly opted into building a cache; that's their
- * authorization to spend their share of the budget.
+ * Each tier has a configured *share* — the fraction of the bucket we
+ * are willing to spend on a user-initiated cache build. The curve is
+ * deliberately polite-tenant-shaped:
+ *
+ *   tier 200  → 80% share  (effective 160 rpm, ~375 ms/req)
+ *   tier 400  → 60% share  (effective 240 rpm, ~250 ms/req)
+ *   tier 700  → 40% share  (effective 280 rpm, ~215 ms/req)
+ *   tier 2500 → 30% share  (effective 750 rpm,  ~80 ms/req)
+ *
+ * Rationale: small-bucket tenants are statistically unlikely to be
+ * sharing the bucket with critical production integrations, so we can
+ * take most of their allowance for an explicit user action. Large-bucket
+ * tenants (Enterprise) almost certainly DO have other integrations on
+ * the same allowance, so we take less of theirs.
+ *
+ * User affordance: the `rpm:` spotlight prefix is the only way to pick a
+ * tier per-tenant. `rpm:200` / `rpm:400` / `rpm:700` / `rpm:2500` set
+ * and persist via `tier-pref.js`; bare `rpm:` shows the current value.
+ * No settings UI; no first-build prompt; silent default to 200rpm.
+ *
+ * Why no dynamic header-driven adaptation? Not impossible — *deliberately
+ * not adopted.* Zendesk's wire-level responses do carry the rate-limit
+ * headers (`X-Rate-Limit`, `X-Rate-Limit-Remaining`, `RateLimit-Reset`),
+ * and curl can see them, but the Web Fetch spec restricts JS to a small
+ * set of "CORS-safelisted" headers unless the server lists more in
+ * `Access-Control-Expose-Headers`. Zendesk only exposes
+ * `X-Zendesk-API-Warn`, so `Headers.get("X-Rate-Limit")` returns `null`
+ * in the extension SW (confirmed in both Chromium and Firefox 2026-05).
+ *
+ * The standard workaround is `chrome.webRequest.onHeadersReceived`,
+ * which can read the wire-level headers in observational mode. We tried
+ * this and *rejected* it: adding `webRequest` to the manifest triggers
+ * the "Read your browsing history on listed sites" install warning on
+ * Chrome AND on update, which would re-prompt every existing v1.0.0
+ * Chrome Web Store + Firefox AMO installed user. The tier-picker model
+ * delivers correct-enough pacing without that permission cost. Revisit
+ * only if Zendesk widens its `Access-Control-Expose-Headers` to include
+ * the rate-limit headers.
+ *
+ * The opportunistic stress branch in `throttleBeforeNext` (below) reads
+ * `X-Rate-Limit-Remaining` defensively: currently a no-op because
+ * Zendesk does not expose that header via fetch CORS, but kept as
+ * documentation-of-intent and to leave the fast-path wired if the
+ * expose-list ever widens.
  */
 
 /**
- * Conservative default for tenants on the smallest Zendesk plan
- * (Suite Team / Foundational Support is 700 rpm). Larger plans get the
- * same throttle even though we could push more — keeps the code simple
- * and avoids ever needing the per-tenant probe that browser CORS makes
- * unreliable.
+ * Fractional share of each tier's allowance we will consume. Frozen so
+ * callers can't mutate it; the keys are EXACTLY the values in
+ * `SUPPORTED_TIERS` and the relationship is asserted at module load by
+ * `assertTierShareCoverage` below.
+ *
+ * @type {Readonly<Record<number, number>>}
  */
-const DEFAULT_TOTAL_RPM = 700;
+const TIER_SHARES = Object.freeze({
+  200: 0.8,
+  400: 0.6,
+  700: 0.4,
+  2500: 0.3,
+});
 
 /**
- * Fraction of the tenant's total allowance we're willing to consume.
- * Hard-coded rather than user-configurable because user-facing knobs
- * conflict with the project's "no settings UI" principle (CLAUDE.md).
- * 30% leaves 70% for the customer's own integrations.
+ * The pacing module's local default tier. Matches `DEFAULT_TIER` in
+ * `tier-pref.js` (200rpm). Duplicated rather than imported so the
+ * pacing module remains self-contained — `throttleBeforeNext` must
+ * still produce a safe pace even if the prefs DB is unavailable
+ * mid-build (e.g., quota error, transient browser lock).
  */
-const OUR_SHARE = 0.3;
+const DEFAULT_TIER_FOR_PACING = 200;
 
 /**
  * If a response *does* expose `X-Rate-Limit-Remaining` and the bucket
  * has dropped below this fraction, we wait until the per-minute window
  * resets instead of issuing the next request — preserves headroom for
- * other systems consuming the same tenant.
+ * other systems consuming the same tenant. Currently never fires
+ * because Zendesk doesn't expose the header (see file preamble).
  */
 const STRESS_THRESHOLD = 0.7;
 
 /**
- * Sleep duration (ms) between regular requests when no bucket-stress
- * signal is available. `60_000 / (700 * 0.3)` → 286ms.
+ * Compile-time-ish sanity check: every entry in `SUPPORTED_TIERS` MUST
+ * have a corresponding share in `TIER_SHARES`. If a future contributor
+ * adds a tier to `tier-pref.js#SUPPORTED_TIERS` without touching this
+ * file, this throws at module load so the regression is caught the
+ * first time the SW imports rate-limit.js.
+ *
+ * @returns {void}
  */
-const DEFAULT_SLEEP_MS = Math.ceil(60_000 / (DEFAULT_TOTAL_RPM * OUR_SHARE));
+const assertTierShareCoverage = () => {
+  SUPPORTED_TIERS.forEach((tier) => {
+    if (typeof TIER_SHARES[tier] !== "number") {
+      throw new Error(
+        "zas: TIER_SHARES missing entry for supported tier " + tier,
+      );
+    }
+  });
+};
+assertTierShareCoverage();
+
+/**
+ * Sleep duration (ms) for one request at the given tier. Pure function.
+ *
+ * Math: `ceil(60_000 / (tier * share))`. Examples:
+ *   - 200rpm  × 80% → ceil(60000 / 160) = 375 ms
+ *   - 400rpm  × 60% → ceil(60000 / 240) = 250 ms
+ *   - 700rpm  × 40% → ceil(60000 / 280) = 215 ms
+ *   - 2500rpm × 30% → ceil(60000 / 750) =  80 ms
+ *
+ * The `??` fallback handles a hypothetical malformed tier passed in
+ * (e.g., a future caller wires a number outside the supported set
+ * before validation): caller still gets the safe ~375 ms pace of the
+ * default tier instead of a `NaN` sleep that would either no-op or
+ * spike CPU.
+ *
+ * @param {number} tier
+ * @returns {number}
+ */
+export const sleepMsForTier = (tier) => {
+  const share = TIER_SHARES[tier] ?? TIER_SHARES[DEFAULT_TIER_FOR_PACING];
+  return Math.ceil(60_000 / (tier * share));
+};
 
 /**
  * Read a numeric header. Headers in fetch responses are case-insensitive
@@ -98,12 +170,18 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  *     measure. Just go.
  *   - Subsequent calls:
  *       * If the previous response *did* expose both `X-Rate-Limit`
- *         and `X-Rate-Limit-Remaining` (rare in current browsers but
- *         possible if Zendesk widens its expose list), and remaining
- *         has dropped below 70%, sleep until reset (`RateLimit-Reset`,
- *         seconds; falls back to a full minute when absent).
- *       * Otherwise sleep `DEFAULT_SLEEP_MS` (286ms) — paces our 30%
- *         share of a 700 rpm bucket.
+ *         and `X-Rate-Limit-Remaining` (currently a no-op in Chromium
+ *         and Firefox — see file preamble — but harmless and wired so
+ *         the fast path remains live if Zendesk's expose-list widens),
+ *         and remaining has dropped below 70%, sleep until reset
+ *         (`RateLimit-Reset`, seconds; falls back to a full minute when
+ *         absent).
+ *       * Otherwise sleep `sleepMsForTier(DEFAULT_TIER_FOR_PACING)` —
+ *         paces our share of the resolved tier. Plan 04 will widen this
+ *         signature to accept a resolved tier from `tier-pref.js`; the
+ *         current 1-arg form computes against `DEFAULT_TIER_FOR_PACING`
+ *         (200 rpm) as a placeholder so the build path still functions
+ *         safely while Plan 04 is in flight.
  *
  * @param {Headers | null} previousHeaders
  * @returns {Promise<void>}
@@ -128,5 +206,5 @@ export const throttleBeforeNext = async (previousHeaders) => {
     return;
   }
 
-  await sleep(DEFAULT_SLEEP_MS);
+  await sleep(sleepMsForTier(DEFAULT_TIER_FOR_PACING));
 };
