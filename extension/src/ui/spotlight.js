@@ -182,7 +182,6 @@ export const createSpotlight = (opts) => {
   /** @type {HTMLSpanElement | null} */ let ghostSuffix = null;
   /** @type {IndexEntry[]} */ let filtered = [];
   let highlight = 0;
-  let lastToggleAt = 0;
 
   /**
    * Currently-displayed prefix-autocomplete suggestion. Empty string
@@ -1026,25 +1025,6 @@ export const createSpotlight = (opts) => {
       refilter(input.value);
     }
   };
-
-  /**
-   * Toggle entry the parent never directly calls — we own `open`/
-   * `close` separately, and the parent dispatches via show/hide
-   * messages. The 150ms debounce remains as a belt for edge-case
-   * doubled fires from the older bridge protocol.
-   *
-   * Note: in the v0.3.0 architecture the parent (content.js) tracks
-   * iframe visibility, so most of the toggle responsibility moved
-   * there. We keep the local debounce for parity.
-   * @returns {void}
-   */
-  const guardedClose = () => {
-    const now = Date.now();
-    if (now - lastToggleAt < 150) return;
-    lastToggleAt = now;
-    close();
-  };
-  void guardedClose; // currently unused; kept for symmetry, may be wired later
 
   /**
    * Build-all progress event from the SW. Updates state so the next
