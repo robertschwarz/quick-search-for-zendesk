@@ -1,7 +1,8 @@
 // @ts-check
 "use strict";
 
-import { throttleBeforeNext } from "./rate-limit.js";
+import { throttleBeforeNext, nextLowerTier } from "./rate-limit.js";
+import { tierFor } from "./tier-pref.js";
 
 /**
  * Paginated fetch loop for one Zendesk object type, run from the
@@ -152,8 +153,17 @@ const pullMeta = (body) => {
  * Walk every page of `route`'s list endpoint, normalize each record,
  * and resolve to the full collected array.
  *
+ * Tier resolution: the active tenant's rpm tier is read ONCE via
+ * `tierFor(tenantHost)` before the page loop starts and threaded
+ * through every `throttleBeforeNext` call. Per-page reads would add
+ * one IDB transaction per page (12 routes × N pages on a `build-all`),
+ * which is wasteful given the tier only changes when the user types
+ * `rpm:N` in the spotlight — and the spotlight cannot interleave with
+ * an in-flight build loop (the SW orchestrator awaits this function).
+ *
  * Page loop:
- *   1. Throttle before the next request (paces our 30% slice).
+ *   1. Throttle before the next request (paces our share of the
+ *      active tenant's rpm tier).
  *   2. Check abort.
  *   3. Fetch page; abort propagation via `signal` passed to `fetch`.
  *   4. Pull records via `route.listKey`; normalize; drop nulls; append.
@@ -161,9 +171,16 @@ const pullMeta = (body) => {
  *   6. Read `meta.has_more`; if false or no `after_cursor`, stop.
  *
  * On 429, we read `Retry-After` (in seconds), sleep that long, and
- * retry the same cursor *once*. A second 429 propagates as an error.
- * The 30% throttle should make 429s rare; the retry is a courtesy for
- * "another integration burned the bucket while we were waiting".
+ * retry the same cursor *once* (D-09 — byte-identical to the v1.0
+ * behavior). A second 429 in a row propagates as an Error whose
+ * message suggests the next-lower `rpm:` tier (D-10); the user can
+ * paste that suggestion straight into the spotlight to step down.
+ * Non-429 `!res.ok` retains its original "list fetch failed: HTTP N"
+ * message — we only decorate the 429 path.
+ *
+ * `probeCount` above is deliberately NOT paced: single one-shot
+ * request, no loop, no 429 retry path — tier-aware pacing has no role
+ * there.
  *
  * @param {string} tenantHost
  * @param {ObjectRoute} route
@@ -179,9 +196,17 @@ export const fetchAllPages = async (tenantHost, route, opts) => {
   let cursor = null;
   let firstIteration = true;
 
+  /*
+   * Single IDB read per build. Per-page reads would multiply by route
+   * count × page count on `build-all`; once-per-build is sufficient
+   * because the user can only mutate the tier via the spotlight, and
+   * the spotlight cannot interleave with the awaited build loop.
+   */
+  const tier = await tierFor(tenantHost);
+
   while (firstIteration || cursor !== null) {
     firstIteration = false;
-    await throttleBeforeNext(previousHeaders);
+    await throttleBeforeNext(previousHeaders, tier);
     assertNotAborted(opts.signal);
 
     const url = absUrl(tenantHost, route.fetchUrl(cursor));
@@ -202,6 +227,13 @@ export const fetchAllPages = async (tenantHost, route, opts) => {
       });
     }
     if (!res.ok) {
+      if (res.status === 429) {
+        throw new Error(
+          "zas: cache build hit rate limit. Try `rpm:" +
+            nextLowerTier(tier) +
+            "`.",
+        );
+      }
       throw new Error(
         "zas: list fetch failed: HTTP " + res.status + " " + url,
       );
