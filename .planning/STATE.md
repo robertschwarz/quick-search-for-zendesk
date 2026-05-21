@@ -3,13 +3,13 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Cache & search fixes
 status: executing
-last_updated: "2026-05-21T20:59:32.111Z"
-last_activity: 2026-05-21 -- 08-01 complete: tier model + tier-pref.js
+last_updated: "2026-05-21T21:30:00.000Z"
+last_activity: 2026-05-21 -- 08-02 complete: control-prefix dispatch in object-search.js
 progress:
   total_phases: 3
   completed_phases: 0
   total_plans: 4
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -22,9 +22,9 @@ progress:
 ## Current Position
 
 Phase: 08 (safe-rate-limit-default) — EXECUTING
-Plan: 2 of 4
-Status: Executing — 08-01 done (tier model + per-tenant tier persistence)
-Last activity: 2026-05-21 -- 08-01 complete: c5b06c5 (tier-pref.js), fcc9edd (rate-limit.js rewrite)
+Plan: 3 of 4
+Status: Executing — 08-02 done (control-prefix dispatch in object-search.js)
+Last activity: 2026-05-21 -- 08-02 complete: 9db671d (object-search.js parseQuery + CONTROL_PREFIXES)
 
 ### Quick Tasks Completed
 

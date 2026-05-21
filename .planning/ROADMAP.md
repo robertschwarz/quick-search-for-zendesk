@@ -54,7 +54,7 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
   3. A contributor reading `rate-limit.js` sees the chosen rpm baseline and the Zendesk plan tier it derives from documented inline, with no "700 rpm" Enterprise assumption left in the file.
 **Plans**: 4 plans
 - [x] 08-01-PLAN.md — Tier model + per-tenant tier persistence
-- [ ] 08-02-PLAN.md — Control-prefix dispatch in object-search.js
+- [x] 08-02-PLAN.md — Control-prefix dispatch in object-search.js
 - [ ] 08-03-PLAN.md — rpm: handler + non-navigable info row
 - [ ] 08-04-PLAN.md — Wire tier into fetch loop + 429 next-lower-tier hint
 
@@ -89,6 +89,6 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 8. Safe rate-limit default | 0/0 | Not started | — |
+| 8. Safe rate-limit default | 2/4 | In Progress | — |
 | 9. Active vs. inactive records | 0/0 | Not started | — |
 | 10. Cache freshness signature | 0/0 | Not started | — |
