@@ -2,9 +2,9 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Cache & search fixes
-status: planning
-last_updated: "2026-05-21T20:12:25.333Z"
-last_activity: 2026-05-21
+status: "Roadmap drafted (Phases 8–10). Addresses GitHub issues #7, #8, #12 against v1.0 public release."
+last_updated: "2026-05-21T20:41:49.421Z"
+last_activity: 2026-05-21 — v1.1 roadmap created (Phases 8–10, 10/10 requirements mapped)
 progress:
   total_phases: 3
   completed_phases: 0
