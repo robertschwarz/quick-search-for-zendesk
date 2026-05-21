@@ -294,6 +294,59 @@ export const renderBuildProgress = (listbox, input, opts) => {
 };
 
 /**
+ * Render a single passive info/status row for control prefixes (`rpm:`
+ * being the only one today). Third instance of the existing
+ * non-navigable-row pattern, after `zas-empty` and `zas-build-progress`.
+ *
+ * Variant classes (`--info` / `--ok` / `--error`) are appended to the
+ * base class so styling can branch on render kind without the renderer
+ * caring. No CSS rules are required for the row to function — it falls
+ * through to default LI rendering when unstyled.
+ *
+ * ARIA wiring:
+ *   - No `role="option"` so arrow-key navigation in `moveHighlight`
+ *     (which collects `.zas-row` only) doesn't move the highlight onto
+ *     this row. Mirrors `renderEmptyState` and `renderBuildProgress`.
+ *   - `aria-live="polite"` so screen readers announce the row's
+ *     contents when it appears or its text changes, without stealing
+ *     focus from the input.
+ *   - No event listeners. Enter is a no-op because the controller sets
+ *     `filtered = []` before rendering this row, so `selectAt` finds
+ *     nothing to commit; Esc is handled at the dialog level.
+ *
+ * @param {HTMLUListElement} listbox
+ * @param {HTMLInputElement} input
+ * @param {{ variant: "info" | "ok" | "error", title: string, detail: string }} opts
+ * @returns {void}
+ */
+export const renderControlInfoRow = (listbox, input, opts) => {
+  clearListbox(listbox, input);
+  // Literal variant-class lookup. Spelled out so all three modifier
+  // strings (`zas-control-row--info`, `zas-control-row--ok`,
+  // `zas-control-row--error`) appear in source for grep + future CSS.
+  const variantClass =
+    opts.variant === "info"
+      ? "zas-control-row--info"
+      : opts.variant === "ok"
+        ? "zas-control-row--ok"
+        : "zas-control-row--error";
+  const li = document.createElement("li");
+  li.className = "zas-control-row " + variantClass;
+  // aria-live="polite" announces the row's text without stealing
+  // keyboard focus from the input.
+  li.setAttribute("aria-live", "polite");
+  const title = document.createElement("div");
+  title.className = "zas-control-row__title";
+  title.textContent = opts.title;
+  const detail = document.createElement("div");
+  detail.className = "zas-control-row__detail";
+  detail.textContent = opts.detail;
+  li.appendChild(title);
+  li.appendChild(detail);
+  listbox.appendChild(li);
+};
+
+/**
  * Prepend a meta row to a listbox that already has rendered rows.
  * Shows "Last built X · Rebuild". The row is not a `role="option"` so
  * arrow-key navigation skips it; the rebuild action is keyboard-
