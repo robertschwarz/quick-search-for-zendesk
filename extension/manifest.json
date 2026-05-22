@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Zendesk Admin Shortcuts",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Alt+K spotlight search for Zendesk Admin Center — admin pages, triggers, macros, views, automations, and more.",
   "author": "Robert Schwarz",
   "homepage_url": "https://github.com/robertschwarz/zendesk-admin-shortcuts",
