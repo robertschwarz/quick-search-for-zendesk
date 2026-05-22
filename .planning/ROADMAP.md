@@ -32,7 +32,7 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 | 8 | Safe rate-limit default | Tier-aware pacing replaces the hardcoded 700rpm baseline; user picks tier via `rpm:N` spotlight prefix; second-429 throw suggests next-lower tier | RATE-01, RATE-02 | 3 |
 | 9 | Active vs. inactive records | Search defaults to active records; user can opt in to inactive ones in-spotlight, with clear visual distinction | STATE-01, STATE-02, STATE-03, STATE-04 | 4 |
 | 10 | Cache freshness signature | Stale check catches renames + equal-count churn; visible Stale badge surfaces rebuild prompt | DIFF-01, DIFF-02, DIFF-03 | 3 |
-| 11 | v1.1 release packaging | 4/6 | In Progress|  |
+| 11 | v1.1 release packaging | 6/6 | Complete   | 2026-05-22 |
 
 ## Coverage
 
@@ -110,8 +110,8 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 - [x] 11-02-PLAN.md — root CHANGELOG.md create (Keep-a-Changelog, [1.1.0] + [1.0.0] backfill)
 - [x] 11-03-PLAN.md — docs/store-listings/chrome.md plain-text rewrite (v1.1 inline)
 - [x] 11-04-PLAN.md — docs/store-listings/firefox.md v1.1 refresh (AMO markdown)
-- [ ] 11-05-PLAN.md — docs/store-listings/changelog.md new (AMO + Chrome blocks)
-- [ ] 11-06-PLAN.md — adjacent docs sweep + repo-wide version-string gate
+- [x] 11-05-PLAN.md — docs/store-listings/changelog.md new (AMO + Chrome blocks)
+- [x] 11-06-PLAN.md — adjacent docs sweep + repo-wide version-string gate
 **UI hint**: no
 
 ---
