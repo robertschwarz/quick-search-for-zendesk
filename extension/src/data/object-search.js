@@ -2,8 +2,20 @@
 "use strict";
 
 import { ROUTES } from "./object-routes.js";
+import { tokenize, entryMatchesAllTokens } from "./filter.js";
 
 /**
+ * @typedef {import("./object-routes.js").ObjectRecord} ObjectRecord
+ * @typedef {import("./object-routes.js").ObjectRoute} ObjectRoute
+ */
+
+/**
+ * Phase 9 (v1.1) adds `partitionByActive` — a single-pass filter that
+ * splits matching cached items into the active rows + the count of
+ * matching-but-inactive rows. parseQuery stays a pure classifier (D-09);
+ * the active/inactive split is a separate concern, owned by the filter
+ * helper below, so the parser doesn't gain a flag-bearing branch.
+ *
  * Pure parser that classifies a user query as one of three kinds:
  *
  *   - **Static** search (search the bundled admin index),
@@ -162,4 +174,108 @@ export const parseQuery = (input) => {
     return { kind: "static", query: input };
   }
   return { kind: "object", prefix, query: trimmed };
+};
+
+/**
+ * Result of splitting a cached object list into the active rows the UI
+ * should render and the count of matching-but-inactive rows the UI uses
+ * to gate the toggle-row + empty-state copy (D-11, D-12).
+ *
+ * @typedef {Object} ActivePartition
+ * @property {ObjectRecord[]} active
+ *   Matching rows with `active !== false`. Includes both participating
+ *   `active === true` rows and non-participating `active === undefined`
+ *   rows (D-04). Order preserved from `items`.
+ * @property {number} inactiveCount
+ *   Count of matching rows with `active === false`. Always `0` when the
+ *   input list is from a non-participating route (no `active` key on any
+ *   row). The full inactive row list is intentionally not returned —
+ *   D-11: UI only needs the count.
+ */
+
+/**
+ * Single-pass partition of a cached object list into matching active
+ * rows + count of matching-but-inactive rows. The same query semantics
+ * as the existing spotlight filter:
+ *
+ *   - Empty / whitespace-only query → every item is a match. Counts as
+ *     "match" for the active/inactive split — i.e. all `active !== false`
+ *     rows go into `active`, and every `active === false` row increments
+ *     `inactiveCount`. Mirrors the existing `filterObjectItems`
+ *     short-circuit so the empty-query case behaves identically apart
+ *     from the inactive-row removal.
+ *   - Digit-only query → exact-id match (mirrors `filterObjectItems`).
+ *   - Otherwise → AND-match over whitespace-separated tokens against the
+ *     row's `name` (substring, case-insensitive). Reuses `tokenize` +
+ *     `entryMatchesAllTokens` from `./filter.js` (single-argument shape:
+ *     `{ label: name, url: "", section: "" }`).
+ *
+ * Active/inactive split:
+ *
+ *   - `item.active === false` → counted in `inactiveCount`, NOT pushed
+ *     into `active`. The strict `=== false` check is intentional;
+ *     `!item.active` would wrongly fold `undefined` (non-participating
+ *     routes per D-04) into the inactive bucket.
+ *   - `item.active === true` OR `item.active === undefined` → pushed
+ *     into `active`. Non-participating routes (groups, custom_roles,
+ *     sla_policies, dynamic_content) have no `active` key on any row,
+ *     so `inactiveCount === 0` for those routes by construction. The
+ *     toggle-row gate at the consumer level (D-12) handles whether to
+ *     show the inactive count to the user.
+ *
+ * Single O(n) pass over `items`: one `for...of` loop, no chained
+ * `.filter(...)` / `.map(...)` over the cached list, no second pass
+ * over an inactive sub-array (D-11 — the count is enough).
+ *
+ * The helper returns raw `ObjectRecord` values; the caller (Plan 05)
+ * decides when to wrap into the listbox `IndexEntry` shape via
+ * `wrapObjectItem`. Keeping this pure means the helper is trivially
+ * Node-testable and reusable for non-listbox consumers (debug rows,
+ * count-only callers, etc.).
+ *
+ * Pure: no DOM, no IDB, no fetch.
+ *
+ * @param {ObjectRecord[]} items
+ *   Cached items from `readCache`.
+ * @param {string} query
+ *   Raw query text (the same value the existing `filterObjectItems`
+ *   receives as its second argument). Trimmed internally.
+ * @param {ObjectRoute} route
+ *   Currently unused by the partition logic itself — present for
+ *   symmetry with the call site and reserved for future per-route
+ *   tweaks (e.g. routes that need to match on a different field).
+ *   A future contributor should not drop the parameter; doing so will
+ *   change every call site.
+ * @returns {ActivePartition}
+ */
+// eslint-disable-next-line no-unused-vars
+export const partitionByActive = (items, query, route) => {
+  const trimmed = query.trim();
+  const isDigitQuery = trimmed.length > 0 && /^\d+$/.test(trimmed);
+  const wantedId = isDigitQuery ? Number(trimmed) : null;
+  const tokens = !isDigitQuery && trimmed.length > 0 ? tokenize(trimmed) : [];
+  /** @type {ObjectRecord[]} */
+  const active = [];
+  let inactiveCount = 0;
+  for (const item of items) {
+    /** @type {boolean} */
+    let matches;
+    if (trimmed.length === 0) {
+      matches = true;
+    } else if (isDigitQuery) {
+      matches = item.id === wantedId;
+    } else {
+      matches = entryMatchesAllTokens(
+        { label: item.name, url: "", section: "" },
+        tokens,
+      );
+    }
+    if (!matches) continue;
+    if (item.active === false) {
+      inactiveCount += 1;
+      continue;
+    }
+    active.push(item);
+  }
+  return { active, inactiveCount };
 };
