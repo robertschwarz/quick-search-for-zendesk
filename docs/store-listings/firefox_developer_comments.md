@@ -20,7 +20,7 @@ Written by AI under human supervision. Architecture, code review, and verificati
 
 **Read the source**
 
-Full design notes, architecture, and the planning archive (.planning directory) are in the GitHub repo: [github.com/robertschwarz/zendesk-admin-shortcuts](https://github.com/robertschwarz/zendesk-admin-shortcuts). MIT-licensed.
+Full design notes, architecture, and the planning archive (.planning directory) are in the GitHub repo: [github.com/robertschwarz/quick-search-for-zendesk](https://github.com/robertschwarz/quick-search-for-zendesk). MIT-licensed.
 
 **Not affiliated with Zendesk**
 

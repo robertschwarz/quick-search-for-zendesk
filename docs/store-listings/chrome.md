@@ -103,4 +103,4 @@ Tick all three:
 
 ### Privacy policy URL
 
-Point to the rendered `PRIVACY.md` at the repo root, e.g. `https://github.com/robertschwarz/zendesk-admin-shortcuts/blob/main/PRIVACY.md`.
+Point to the rendered `PRIVACY.md` at the repo root, e.g. `https://github.com/robertschwarz/quick-search-for-zendesk/blob/main/PRIVACY.md`.

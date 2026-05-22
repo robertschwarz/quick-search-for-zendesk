@@ -10,7 +10,7 @@ Releases are automated. Every merge into `main` triggers `.github/workflows/rele
 4. Merge the PR into `main`.
 5. The workflow:
    - Reads the new version from `manifest.json`.
-   - Builds `zendesk-admin-shortcuts-vX.Y.Z.zip` from a clean copy of `extension/` (manifest at the zip's root, ready for Chrome Web Store / AMO upload).
+   - Builds `quick-search-for-zendesk-vX.Y.Z.zip` from a clean copy of `extension/` (manifest at the zip's root, ready for Chrome Web Store / AMO upload).
    - Resolves the merged PR's title + body and uses them as the Release title + notes.
    - Creates a GitHub Release tagged `vX.Y.Z` with the zip attached.
 
@@ -32,7 +32,7 @@ The workflow does only what `gh` CLI can do locally. If Actions is down:
 ```bash
 VERSION=$(jq -r .version extension/manifest.json)
 TAG="v$VERSION"
-ZIP="zendesk-admin-shortcuts-${TAG}.zip"
+ZIP="quick-search-for-zendesk-${TAG}.zip"
 (cd extension && zip -r "../$ZIP" . -x "*.DS_Store")
 gh release create "$TAG" "$ZIP" --title "$TAG" --notes "..."
 ```

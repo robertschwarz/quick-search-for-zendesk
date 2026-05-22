@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${{ steps.ver.outputs.tag }}"
-          ZIP="zendesk-admin-shortcuts-${TAG}.zip"
+          ZIP="quick-search-for-zendesk-${TAG}.zip"
           (cd extension && zip -r "../$ZIP" . -x "*.DS_Store")
           unzip -l "$ZIP" | grep -E " manifest\.json$" >/dev/null \
             || { echo "manifest.json missing from zip root" >&2; exit 1; }

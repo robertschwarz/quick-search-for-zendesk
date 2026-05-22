@@ -11,9 +11,9 @@ Pick your browser. One-click installs auto-update; the manual route is the alway
 | Browser | One-click install | Status |
 | :--- | :--- | :--- |
 | **Chrome** *(also Brave, Vivaldi, Arc, any Chromium fork)* | [Chrome Web Store](https://chromewebstore.google.com/detail/zendesk-admin-shortcuts/lamldmgmhblppcmfdocolflkljheplea) | Listed — auto-updates |
-| **Firefox** | [addons.mozilla.org](https://addons.mozilla.org/en-US/firefox/addon/zendesk-admin-shortcuts/) | Listed — auto-updates |
+| **Firefox** | [addons.mozilla.org](https://addons.mozilla.org/en-US/firefox/addon/quick-search-for-zendesk/) | Listed — auto-updates |
 | **Safari** | — | Untested. Should work via `xcrun safari-web-extension-converter extension/`; PR with notes welcome. |
-| **Any of the above** | [GitHub Releases](https://github.com/robertschwarz/zendesk-admin-shortcuts/releases) | Manual zip — drag to `chrome://extensions` (Developer mode on) or `about:debugging` → Load Temporary Add-on. No auto-updates. |
+| **Any of the above** | [GitHub Releases](https://github.com/robertschwarz/quick-search-for-zendesk/releases) | Manual zip — drag to `chrome://extensions` (Developer mode on) or `about:debugging` → Load Temporary Add-on. No auto-updates. |
 
 After install, open any `*.zendesk.com` page and press `Alt+K`. If the hotkey clashes with something else, rebind at `chrome://extensions/shortcuts` (Chromium) or `about:addons` → ⚙ → Manage Extension Shortcuts (Firefox).
 
