@@ -3,6 +3,12 @@
 
 import { ROUTES } from "./object-routes.js";
 import { tokenize, entryMatchesAllTokens } from "./filter.js";
+// Imports the integer-range validator from `stale-pref.js` because `stale:`
+// accepts 30 values and a literal-set would be unwieldy. Asymmetric with
+// `rpm:` which uses an inline `RPM_VALID_VALUES` array — accepted tradeoff
+// (10-CONTEXT.md Discretion: stale-pref mirrors tier-pref's shape but the
+// dispatch slot's validator may legitimately differ).
+import { isValidStaleDays } from "./stale-pref.js";
 
 /**
  * @typedef {import("./object-routes.js").ObjectRecord} ObjectRecord
@@ -64,6 +70,10 @@ import { tokenize, entryMatchesAllTokens } from "./filter.js";
  * string. Adding a future control prefix (e.g. `theme:`, `debug:`) is
  * one entry in `CONTROL_PREFIXES`; `parseQuery` doesn't change.
  *
+ * The `rpm` validator uses an inline literal-set (`RPM_VALID_VALUES`);
+ * the `stale` validator imports `isValidStaleDays` from `stale-pref.js`
+ * because its range is too large to enumerate inline.
+ *
  * The registry is module-local — UI code consumes the `ParsedQuery`
  * result (`kind === "control"`), not the registry itself.
  *
@@ -121,11 +131,28 @@ const RPM_VALID_VALUES = ["200", "400", "700", "2500"];
  * enforces this — if a contributor accidentally adds the same key to
  * both maps, the control branch wins and the route entry is dead code.
  *
+ * Current entries:
+ *   - `rpm:` (set / show the per-tenant rpm tier via `tier-pref.js`).
+ *   - `stale:` (set / show the per-tenant stale TTL via `stale-pref.js`;
+ *     integer days 1..30; default 3 per 10-CONTEXT.md D-09).
+ *
  * @type {Readonly<Record<string, ControlPrefixEntry>>}
  */
 const CONTROL_PREFIXES = Object.freeze({
   rpm: {
     validate: (rawValue) => RPM_VALID_VALUES.includes(rawValue),
+  },
+  stale: {
+    validate: (rawValue) => {
+      // Reject leading-zero numerics like "03" and decimals like "3.0"
+      // pre-Number-coercion — Number("03") === 3 would otherwise pass.
+      // The regex enforces canonical form so the round-trip
+      // rawValue → Number → isValidStaleDays is bijective (no two distinct
+      // user inputs map to the same persisted value).
+      if (!/^[1-9][0-9]*$/.test(rawValue)) return false;
+      const n = Number(rawValue);
+      return isValidStaleDays(n);
+    },
   },
 });
 
