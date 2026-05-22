@@ -24,7 +24,7 @@ progress:
 Phase: 10 (cache-freshness-signature) — EXECUTING
 Plan: 1 of 6
 Status: Executing Phase 10
-Last activity: 2026-05-22 — Completed quick task 260522-irs: stale: tier picker mirroring rpm: (discrete 1, 3, 5, 7 day options)
+Last activity: 2026-05-22 — Completed quick task 260522-j1r: picker-only settings + footer "Select" hint
 
 **Next step:** `/gsd-discuss-phase 9` → `/gsd-plan-phase 9` → `/gsd-execute-phase 9`.
 
@@ -36,6 +36,7 @@ Last activity: 2026-05-22 — Completed quick task 260522-irs: stale: tier picke
 | 260522-i7j | Footer cogwheel popover + stale badge on Rebuild-all row | 2026-05-22 | 70fc3a8 | [260522-i7j-footer-cogwheel-stale-on-rebuild-all](./quick/260522-i7j-footer-cogwheel-stale-on-rebuild-all/) |
 | 260522-ilm | Options button rework (kbd shortcut, hit area, modal-close fix) | 2026-05-22 | 708b2fc | [260522-ilm-options-button-rework](./quick/260522-ilm-options-button-rework/) |
 | 260522-irs | stale: tier picker mirroring rpm: (discrete 1, 3, 5, 7 day options) | 2026-05-22 | d5a7318 | [260522-irs-stale-tier-picker](./quick/260522-irs-stale-tier-picker/) |
+| 260522-j1r | Picker-only settings (no typed auto-save) + footer "Select" hint | 2026-05-22 | b0870f5 | [260522-j1r-picker-only-settings](./quick/260522-j1r-picker-only-settings/) |
 
 Last activity: 2026-05-21 — v1.1 roadmap created
 
