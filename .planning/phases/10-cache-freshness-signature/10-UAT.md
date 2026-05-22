@@ -1,7 +1,8 @@
 ---
 phase: 10-cache-freshness-signature
-status: pending
+status: passed
 created: 2026-05-22
+completed: 2026-05-22
 ---
 
 # Phase 10 — User Acceptance Test

@@ -20,9 +20,9 @@
 
 ### Cache Freshness (DIFF) — resolves #7
 
-- [ ] **DIFF-01** — Cache freshness check correctly detects a renamed record (id stable, name changed) and signals a rebuild.
-- [ ] **DIFF-02** — Cache freshness check correctly detects equal-count churn (e.g. one record deleted and one created between checks) and signals a rebuild.
-- [ ] **DIFF-03** — A user has a visible signal in the spotlight when their cache is stale, prompting a rebuild.
+- [x] **DIFF-01** — Cache freshness check correctly detects a renamed record (id stable, name changed) and signals a rebuild.
+- [x] **DIFF-02** — Cache freshness check correctly detects equal-count churn (e.g. one record deleted and one created between checks) and signals a rebuild.
+- [x] **DIFF-03** — A user has a visible signal in the spotlight when their cache is stale, prompting a rebuild.
 
 ## Future Requirements
 
@@ -45,9 +45,9 @@
 | STATE-02 | Phase 9 — Active vs. inactive records | Pending |
 | STATE-03 | Phase 9 — Active vs. inactive records | Pending |
 | STATE-04 | Phase 9 — Active vs. inactive records | Pending |
-| DIFF-01 | Phase 10 — Cache freshness signature | Pending |
-| DIFF-02 | Phase 10 — Cache freshness signature | Pending |
-| DIFF-03 | Phase 10 — Cache freshness signature | Pending |
+| DIFF-01 | Phase 10 — Cache freshness signature | Complete |
+| DIFF-02 | Phase 10 — Cache freshness signature | Complete |
+| DIFF-03 | Phase 10 — Cache freshness signature | Complete |
 
 **Coverage:** 9 / 9 requirements mapped (RATE × 2 + STATE × 4 + DIFF × 3). No orphans.
 
