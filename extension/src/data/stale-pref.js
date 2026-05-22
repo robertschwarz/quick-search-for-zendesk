@@ -37,27 +37,25 @@
  */
 
 /**
- * Minimum allowed stale TTL in days. The validator rejects zero and
- * negatives — a zero-day TTL would permanently mark every cache stale.
+ * Discrete list of supported stale-TTL values, in days. v1.1 UAT
+ * feedback (`260522-jjp`): the original continuous 1..30 range was
+ * unfriendly — users had to guess "a reasonable number" with no
+ * picker. A short discrete list mirrors the `rpm:` tier pattern and
+ * lets the bare `stale:` view render as a tier picker.
  *
- * @type {1}
- */
-export const MIN_STALE_DAYS = 1;
-
-/**
- * Maximum allowed stale TTL in days. Defensive ceiling per 10-CONTEXT.md
- * D-09: anything beyond a month would defeat the point of a stale signal —
- * caches that old are almost certainly stale, and the badge would provide
- * no actionable signal.
+ * Frozen at module load. Adding a value here automatically extends
+ * both the picker (renderStaleControl) and the typed-input validator,
+ * keeping discrete-pick and discrete-type in lockstep.
  *
- * @type {30}
+ * @type {ReadonlyArray<number>}
  */
-export const MAX_STALE_DAYS = 30;
+export const SUPPORTED_STALE_DAYS = Object.freeze([1, 3, 5, 7]);
 
 /**
  * Default stale TTL used when no row is stored for the current tenant,
  * or when the stored row is malformed. 3 days is a practical balance
  * between rebuild churn and prompt-to-refresh signal per 10-CONTEXT.md D-09.
+ * MUST be a member of `SUPPORTED_STALE_DAYS`.
  *
  * @type {3}
  */
@@ -232,29 +230,22 @@ const writePref = async (db, key, value) => {
 };
 
 /**
- * Type guard for a valid stale TTL (days). Accepts only finite integers
- * in [MIN_STALE_DAYS, MAX_STALE_DAYS] (1..30 per 10-CONTEXT.md D-09).
+ * Type guard for a valid stale TTL (days). Accepts only members of
+ * `SUPPORTED_STALE_DAYS` (currently `[1, 3, 5, 7]`). v1.1 UAT moved
+ * from a continuous 1..30 range to a discrete picker — see
+ * `SUPPORTED_STALE_DAYS` JSDoc for rationale.
  *
- * Defensive ceiling rationale: anything beyond a month would defeat the
- * point of a stale signal — a cache that old is almost certainly stale
- * regardless of whether any data changed, and the prompt-to-rebuild badge
- * would provide no actionable signal. The lower bound of 1 prevents a
- * zero-day TTL that would permanently mark every cache stale regardless
- * of how recently it was built.
- *
- * Each check is on its own line — no collapsed boolean expression —
- * per the project's "no lazy fallthroughs" rule (explicit narrowing).
+ * The `typeof === "number"` guard runs first so the membership check
+ * never coerces an arbitrary unknown value (e.g. `"3"` → false even
+ * though `[1,3,5,7].includes("3")` is false anyway; the explicit
+ * typeof check makes the intent obvious to a reader).
  *
  * @param {unknown} value
  * @returns {value is number}
  */
 export const isValidStaleDays = (value) => {
   if (typeof value !== "number") return false;
-  if (!Number.isFinite(value)) return false;
-  if (!Number.isInteger(value)) return false;
-  if (value < MIN_STALE_DAYS) return false;
-  if (value > MAX_STALE_DAYS) return false;
-  return true;
+  return SUPPORTED_STALE_DAYS.includes(value);
 };
 
 /**
@@ -304,7 +295,9 @@ export const getStaleDays = async (tenantHost) => {
  */
 export const setStaleDays = async (tenantHost, n) => {
   if (!isValidStaleDays(n)) {
-    throw new Error("zas: stale TTL must be an integer 1..30");
+    throw new Error(
+      "zas: stale TTL must be one of " + SUPPORTED_STALE_DAYS.join(", ") + " days",
+    );
   }
   const db = await openPrefsDb(tenantHost);
   try {

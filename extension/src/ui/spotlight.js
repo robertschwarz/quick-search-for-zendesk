@@ -16,7 +16,7 @@ import { wireCombobox } from "./combobox.js";
 import { parseQuery, partitionByActive, controlPrefixNames } from "../data/object-search.js";
 import { findRoute, ROUTES } from "../data/object-routes.js";
 import { tierFor, setTier, SUPPORTED_TIERS } from "../data/tier-pref.js";
-import { getStaleDays, setStaleDays, DEFAULT_STALE_DAYS, MIN_STALE_DAYS, MAX_STALE_DAYS } from "../data/stale-pref.js";
+import { getStaleDays, setStaleDays, DEFAULT_STALE_DAYS, SUPPORTED_STALE_DAYS } from "../data/stale-pref.js";
 
 /**
  * Spotlight controller — runs inside the extension-origin iframe.
@@ -151,6 +151,15 @@ export const createSpotlight = (opts) => {
   // a single source of truth — when SUPPORTED_TIERS grows, the
   // user-facing string follows.
   const SUPPORTED_TIERS_DISPLAY = SUPPORTED_TIERS.join(", ");
+
+  /**
+   * Comma-separated literal "1, 3, 5, 7" derived from the canonical
+   * SUPPORTED_STALE_DAYS array in stale-pref.js. Surfaced in info/error
+   * rows for the `stale:` control so the valid set stays a single
+   * source of truth — when SUPPORTED_STALE_DAYS grows, the user-facing
+   * string follows automatically.
+   */
+  const SUPPORTED_STALE_DAYS_DISPLAY = SUPPORTED_STALE_DAYS.join(", ");
 
   /**
    * IDB store names whose normalized rows carry `active: boolean`.
@@ -1117,33 +1126,33 @@ export const createSpotlight = (opts) => {
   };
 
   /**
-   * Per-control render helper for `stale:N`. Implements all five render
-   * states from 10-UI-SPEC Component 2's render-state table.
+   * Per-control render helper for `stale:`.
    *
-   * Render states per 10-CONTEXT.md D-08/D-09 + 10-UI-SPEC Component 2:
-   *   - Bare `stale:` → info row echoing the current cached TTL + a
-   *     valid-range hint. Does NOT render a row-per-value tier picker —
-   *     the stale TTL is a continuous 1..30 range, not a discrete enum;
-   *     30 selectable rows would be absurd (10-UI-SPEC Component 2
-   *     rationale). Setting requires explicit `stale:N`.
-   *   - `stale:N` with valid N (integer 1..30) → in-flight info row
+   * v1.1 UAT (`260522-jjp`): reworked from a continuous 1..30 range
+   * with a single info row to a discrete tier picker that mirrors
+   * `renderRpmControl`. The original info-only bare branch was
+   * unfriendly — users had no in-UI hint about reasonable values and
+   * had to type a number with only a "1..30" range to guide them.
+   *
+   * Render states:
+   *   - Bare `stale:` → one selectable row per supported day count
+   *     (kind: "plain", same picker shape as rpm tiers), preselected
+   *     to the current value, prefaced by a `renderControlHeader`
+   *     explanation of what stale TTL controls.
+   *   - `stale:N` with N ∈ SUPPORTED_STALE_DAYS → in-flight info row
    *     (`saving…`); on success → ok row (`stale: N · saved`).
-   *   - `stale:N` with invalid N (non-integer, < 1, or > 30) → error
-   *     row with canonical `Valid range: 1..30 days` detail; nothing
-   *     persisted.
+   *   - `stale:N` with N not in the supported set → error row with
+   *     `Valid options: 1, 3, 5, 7 days` detail; nothing persisted.
    *   - `stale:N` where the `setStaleDays` write throws → error row
    *     with the caught error's message as detail.
    *
-   * The `Valid range: N..M days` string is built from `MIN_STALE_DAYS`
-   * and `MAX_STALE_DAYS` so a future range change updates the copy in
-   * one place (10-UI-SPEC Copywriting Contract).
+   * The valid-set string is built from `SUPPORTED_STALE_DAYS` so a
+   * future list change updates the copy in one place. The ellipsis in
+   * `saving…` MUST be U+2026 (HORIZONTAL ELLIPSIS).
    *
    * Async-write protection mirrors `renderRpmControl`: after
-   * `setStaleDays` resolves we re-parse the current input and abort the
-   * render if the user has typed past `stale:N`.
-   *
-   * The ellipsis in `saving…` MUST be U+2026 (HORIZONTAL ELLIPSIS),
-   * not three ASCII dots, per 10-UI-SPEC Copywriting Contract.
+   * `setStaleDays` resolves we re-parse the current input and abort
+   * the render if the user has typed past `stale:N`.
    *
    * @param {{ prefix: string, value: string, valid: boolean }} parsed
    * @param {string} host
@@ -1152,45 +1161,85 @@ export const createSpotlight = (opts) => {
   const renderStaleControl = (parsed, host) => {
     if (listbox === null || input === null) return;
 
-    // Valid-range detail string — built from constants so a range change
-    // updates the user-facing copy in one place (10-UI-SPEC requirement).
-    const VALID_RANGE_DETAIL =
-      "Valid range: " + MIN_STALE_DAYS + ".." + MAX_STALE_DAYS + " days";
+    const VALID_OPTIONS_DETAIL =
+      "Valid options: " + SUPPORTED_STALE_DAYS_DISPLAY + " days";
 
-    // Bare `stale:` — echo the current cached TTL and hint at the valid
-    // range. No tier-picker rows (continuous 1..30 range; UI-SPEC rationale
-    // above). The `default ·` prefix appears only when the current value
-    // equals DEFAULT_STALE_DAYS (10-UI-SPEC Copywriting Contract).
+    // Bare `stale:` — render one selectable row per supported day count.
+    // Visual treatment matches `renderRpmControl`'s tier picker exactly
+    // so the two control surfaces read as a single pattern. The
+    // explanatory header sits above the rows.
     if (parsed.value === "") {
-      const detail =
-        currentStaleDays === DEFAULT_STALE_DAYS
-          ? "default · 1.." + MAX_STALE_DAYS + " days"
-          : "1.." + MAX_STALE_DAYS + " days";
-      renderControlInfoRow(listbox, input, {
-        variant: "info",
-        title: "stale: " + currentStaleDays,
-        detail,
+      filtered = SUPPORTED_STALE_DAYS.map((days) => {
+        /** @type {string[]} */
+        const marks = [];
+        if (days === currentStaleDays) marks.push("current");
+        if (days === DEFAULT_STALE_DAYS) marks.push("default");
+        return {
+          label: "stale:" + days,
+          url: "",
+          section: marks.join(" · "),
+          kind: /** @type {"plain"} */ ("plain"),
+          onActivate: () => {
+            void (async () => {
+              try {
+                await setStaleDays(host, days);
+                currentStaleDays = days;
+              } catch {
+                // Persisting is best-effort; rare DB-open failure on a
+                // live tenant. Silent swallow matches `getStaleDays`'s
+                // "fall back to default" stance (08-CONTEXT.md D-03)
+                // and the same pattern in `renderRpmControl`.
+              }
+              // Stay open + re-render so the "current" marker moves
+              // to the newly-selected row immediately. Guard against
+              // the user typing past `stale:` while the write was in
+              // flight — only re-render if we're still on the bare
+              // view.
+              if (input === null) return;
+              const stillBare = parseQuery(input.value);
+              if (
+                stillBare.kind === "control" &&
+                stillBare.prefix === "stale" &&
+                stillBare.value === ""
+              ) {
+                refilter(input.value);
+              }
+            })();
+          },
+        };
       });
+      // Preselect the current value so Enter is a no-op confirm. Falls
+      // back to the default index if the cached read hasn't landed.
+      const idx = SUPPORTED_STALE_DAYS.indexOf(currentStaleDays);
+      const defaultIdx = SUPPORTED_STALE_DAYS.indexOf(DEFAULT_STALE_DAYS);
+      highlight = idx >= 0 ? idx : (defaultIdx >= 0 ? defaultIdx : 0);
+      renderListbox(listbox, input, filtered, highlight, selectAt, "No results");
+      // Rationale header — short, factual, mirrors the rpm: framing.
+      // Explains what stale TTL is, why the user might want to tune it,
+      // and what changing it does.
+      renderControlHeader(
+        listbox,
+        "Show a Stale badge when a search cache is older than N days, prompting a rebuild. Lower values catch admin changes sooner at the cost of more rebuild prompts; the default (3) balances both.",
+      );
       return;
     }
 
-    // Invalid value — validator already ran in parseQuery; nothing
-    // is persisted. Title uses `Unsupported value:` (not `Unsupported
-    // tier:`) per 10-UI-SPEC Copywriting Contract.
+    // Invalid value — validator already ran in parseQuery; nothing is
+    // persisted. Title uses `Unsupported value:` (not `Unsupported
+    // tier:`) for consistency with prior copy.
     if (!parsed.valid) {
       renderControlInfoRow(listbox, input, {
         variant: "error",
         title: "Unsupported value: " + parsed.value,
-        detail: VALID_RANGE_DETAIL,
+        detail: VALID_OPTIONS_DETAIL,
       });
       return;
     }
 
     // Valid value. The parser enforced canonical-integer form via the
-    // /^[1-9][0-9]*$/ regex pre-check (10-02-SUMMARY: stale validator
-    // in CONTROL_PREFIXES), so Number(parsed.value) is a positive
-    // integer; isValidStaleDays runs again inside setStaleDays as the
-    // "validate at the write boundary" defense (08-CONTEXT.md D-03).
+    // /^[1-9][0-9]*$/ regex pre-check, AND membership in
+    // SUPPORTED_STALE_DAYS via isValidStaleDays. Number(parsed.value)
+    // is therefore guaranteed to be one of 1/3/5/7.
     const n = Number(parsed.value);
 
     // In-flight row rendered synchronously; save fires asynchronously.
