@@ -184,8 +184,7 @@ When a row is keyboard-highlighted (`--active` / `aria-selected="true"`), the ba
 
 **Interaction:**
 - Click anywhere on the row → toggle.
-- Enter while the row is keyboard-highlighted → toggle.
-- `Alt+I` while focus is in the spotlight input → toggle (additive shortcut so the user doesn't have to arrow up to find it; matches the power-user spec).
+- `Alt+I` while focus is in the spotlight input → toggle. This is the documented keyboard activation path (Plan 05 scope reduction — the toggle row is intentionally NOT in the arrow-nav cycle; the kbd hint on the row itself signals the shortcut). The shortcut fires only while the toggle row is rendered (D-13 symmetric suppression).
 - Toggle is **session-scoped per prefix-search**: flipping it does not persist across spotlight opens. Closing the dialog resets to OFF. (Default-secure: a fresh open of the spotlight always defaults to active-only — matches STATE-01.)
 
 ### 3. Modified empty state for active-only filter
@@ -245,7 +244,7 @@ Each state below must render cleanly in BOTH light + dark themes. Listed for exe
 |---------|---------|--------|
 | Spotlight input | Type prefix query | Existing behavior — filter cached records. Phase 9 layer: filter by `active === true` unless toggle is ON. |
 | Toggle row | Click | Flip include-inactive flag for the current session; re-render listbox |
-| Toggle row | Enter (when keyboard-highlighted) | Same as click |
+| Toggle row | Keyboard activation | `Alt+I` is the keyboard activation path (see "Alt+I ↔ toggle-row coupling" below). The toggle row is intentionally NOT reachable via the listbox arrow-nav cycle — the kbd hint on the row itself signals the shortcut and screen-reader users perceive the state via `role="option" + aria-pressed`. (Plan 05 scope reduction — keeps the diff off `listbox.js`'s `moveHighlight` / `collectRows` / `paintRow` primitives, lower regression risk on the existing static-mode + rpm tier-picker flows.) |
 | Spotlight input or any row | `Alt+I` keydown | Flip the include-inactive flag for the current session, iff the toggle row is currently rendered (see "Alt+I ↔ toggle-row coupling" below). No-op otherwise. |
 | Spotlight | Close (Esc, blur, or backdrop click) | Reset toggle to OFF (default-secure) |
 | Spotlight | Re-open | Toggle starts OFF — never persisted across opens |
