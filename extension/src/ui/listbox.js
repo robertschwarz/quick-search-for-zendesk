@@ -20,6 +20,11 @@
  *   - The input's `aria-activedescendant` points at the active row's `id`,
  *     which is how screen readers know which option is "focused" without
  *     real DOM focus moving off the input.
+ *
+ * Phase 9 (v1.1) adds an inline `.zas-row__badge--inactive` to rows whose
+ * item.active===false (passed via `inactiveFlags` parallel array), a
+ * `renderToggleRow` helper for the in-spotlight include-inactive control,
+ * and an empty-state branch for `No active matches — N inactive hidden`.
  */
 
 /** @typedef {import("../data/index-loader.js").IndexEntry} IndexEntry */
@@ -61,6 +66,26 @@ const formatRelative = (iso) => {
 };
 
 /**
+ * Build the inactive-marker badge span. Phase 9 inserts this between the
+ * label and section spans on any row whose backing record has
+ * `active === false`. Text is hardcoded ("Inactive"), set via
+ * `textContent` (not innerHTML), so there is no CSS-injection surface
+ * from caller data.
+ *
+ * Per UI-SPEC: `aria-label="inactive"` (lowercase) so screen readers read
+ * the row as "{label}, inactive, {section}" rather than yelling.
+ *
+ * @returns {HTMLSpanElement}
+ */
+const badgeSpan = () => {
+  const s = document.createElement("span");
+  s.className = "zas-row__badge zas-row__badge--inactive";
+  s.setAttribute("aria-label", "inactive");
+  s.textContent = "Inactive";
+  return s;
+};
+
+/**
  * Build one row LI for `entry` at position `index`.
  *
  * `mousedown` is bound (not `click`) and calls `preventDefault` so the
@@ -79,9 +104,15 @@ const formatRelative = (iso) => {
  *   Called with `index` and a newTab flag on mousedown. Held Ctrl or Cmd
  *   (or middle-click) routes to `newTab: true`, mirroring the link-modifier
  *   convention used by the Enter keymap.
+ * @param {boolean} [inactive=false]
+ *   When true, append a `.zas-row__badge--inactive` span between the
+ *   label and section spans (DOM order: label → badge → section). Per
+ *   UI-SPEC, badge text is the literal "Inactive" with
+ *   `aria-label="inactive"`. Active rows (default) get NO badge —
+ *   absence of badge means active, which reduces visual noise.
  * @returns {HTMLLIElement}
  */
-export const buildRow = (entry, index, isActive, onSelect) => {
+export const buildRow = (entry, index, isActive, onSelect, inactive = false) => {
   const row = document.createElement("li");
   const isAction = typeof entry.onActivate === "function";
   const isUtility = entry.kind === "utility";
@@ -107,6 +138,10 @@ export const buildRow = (entry, index, isActive, onSelect) => {
   row.setAttribute("role", "option");
   row.setAttribute("aria-selected", isActive ? "true" : "false");
   row.appendChild(span("zas-row__label", entry.label));
+  // Phase 9: inactive badge sits between label and section so the flex
+  // layout reads label → badge → section. Active rows skip this entirely
+  // (no badge means active — UI-SPEC).
+  if (inactive === true) row.appendChild(badgeSpan());
   row.appendChild(span("zas-row__section", entry.section));
   row.addEventListener("mousedown", (e) => {
     e.preventDefault();
@@ -115,6 +150,24 @@ export const buildRow = (entry, index, isActive, onSelect) => {
   });
   return row;
 };
+
+/**
+ * Format the Phase-9 inactive-aware empty-state copy. Caller passes the
+ * count of inactive matches the user could opt into; this returns the
+ * UI-SPEC literal string with singular/plural form correct.
+ *
+ * Singular form (N=1): `1 inactive hidden` (no "s").
+ * Plural form  (N>1): `N inactive hidden` ("inactive" still singular, "hidden" still singular — only the count changes).
+ *
+ * Uses U+2014 em-dash exactly as written in UI-SPEC.
+ *
+ * @param {number} inactiveCount
+ * @returns {string}
+ */
+const formatInactiveHiddenMessage = (inactiveCount) =>
+  "No active matches — " +
+  inactiveCount +
+  " inactive hidden (Alt+I to include)";
 
 /**
  * Render the empty state. The single `<li class="zas-empty">` row is not
@@ -127,15 +180,27 @@ export const buildRow = (entry, index, isActive, onSelect) => {
  * loading yet", which look identical from this module's perspective
  * (both produce a zero-length entries array).
  *
+ * Phase 9: when `inactiveCount > 0`, the caller-supplied `message` is
+ * overridden with the UI-SPEC empty-state copy that tells the user how
+ * many inactive matches were hidden and how to opt in. `inactiveCount`
+ * defaults to 0, which preserves the pre-Phase-9 behavior for all
+ * existing callers (static admin index, rpm: picker, etc.).
+ *
  * @param {HTMLUListElement} listbox
  * @param {HTMLInputElement} input
  * @param {string} message
+ * @param {number} [inactiveCount=0]
+ *   Number of inactive matches that exist in the cache for the current
+ *   query but were filtered out because the include-inactive toggle is
+ *   OFF. Only meaningful in object-mode prefix search; static-mode
+ *   callers should omit or pass 0.
  * @returns {void}
  */
-const renderEmptyState = (listbox, input, message) => {
+const renderEmptyState = (listbox, input, message, inactiveCount = 0) => {
   const li = document.createElement("li");
   li.className = "zas-empty";
-  li.textContent = message;
+  li.textContent =
+    inactiveCount > 0 ? formatInactiveHiddenMessage(inactiveCount) : message;
   listbox.appendChild(li);
   input.removeAttribute("aria-activedescendant");
 };
@@ -156,6 +221,18 @@ const renderEmptyState = (listbox, input, message) => {
  *   Shown when `entries` is empty. Spotlight passes "Loading admin index…"
  *   while the bundled JSON is still in flight, "No results" once the
  *   index is loaded but the active query has no matches.
+ * @param {ReadonlyArray<boolean>=} inactiveFlags
+ *   Phase 9: parallel array to `entries`. `inactiveFlags[i] === true`
+ *   renders entry `i` with the inactive badge. Omit (or pass undefined)
+ *   when no entries are inactive — the default static-mode path. When
+ *   passed, length MUST equal `entries.length`; mismatch is a caller
+ *   bug and we deliberately do not defensively clamp.
+ * @param {number} [inactiveCount=0]
+ *   Phase 9: number of inactive matches hidden for the current query.
+ *   Only consulted when `entries.length === 0`; forwarded to
+ *   `renderEmptyState` so the empty branch can switch to the
+ *   "N inactive hidden" copy. Defaults to 0 — every static-mode caller
+ *   skips this and gets the existing behavior.
  * @returns {void}
  */
 export const renderListbox = (
@@ -165,15 +242,19 @@ export const renderListbox = (
   activeIdx,
   onSelect,
   emptyMessage,
+  inactiveFlags,
+  inactiveCount = 0,
 ) => {
   listbox.textContent = "";
   if (entries.length === 0) {
-    renderEmptyState(listbox, input, emptyMessage);
+    renderEmptyState(listbox, input, emptyMessage, inactiveCount);
     return;
   }
   const frag = document.createDocumentFragment();
   entries
-    .map((e, i) => buildRow(e, i, i === activeIdx, onSelect))
+    .map((e, i) =>
+      buildRow(e, i, i === activeIdx, onSelect, inactiveFlags?.[i] ?? false),
+    )
     .forEach((row) => frag.appendChild(row));
   listbox.appendChild(frag);
   input.setAttribute("aria-activedescendant", "zas-row-" + activeIdx);
@@ -419,4 +500,92 @@ export const renderObjectMeta = (listbox, opts) => {
   label.appendChild(action);
   meta.appendChild(label);
   listbox.insertBefore(meta, listbox.firstChild);
+};
+
+// -----------------------------------------------------------------------
+// Phase 9 — include-inactive toggle row
+// -----------------------------------------------------------------------
+
+/**
+ * Build the left-side label span for the toggle row. UI-SPEC copy:
+ *   OFF: `Show inactive records too`
+ *   ON : `✓ Showing inactive records` (U+2713 checkmark prefix).
+ *
+ * @param {boolean} on
+ * @returns {HTMLSpanElement}
+ */
+const buildToggleLabel = (on) =>
+  span(
+    "zas-control-row__label",
+    on === true ? "✓ Showing inactive records" : "Show inactive records too",
+  );
+
+/**
+ * Build the right-side keyboard-hint cluster `Alt + I`. Two `kbd` children
+ * inside a wrapper span, mirroring the existing footer kbd convention.
+ *
+ * @returns {HTMLSpanElement}
+ */
+const buildToggleHint = () => {
+  const hint = document.createElement("span");
+  hint.className = "zas-control-row__hint";
+  const altKbd = document.createElement("kbd");
+  altKbd.className = "zas-kbd";
+  altKbd.textContent = "Alt";
+  const iKbd = document.createElement("kbd");
+  iKbd.className = "zas-kbd";
+  iKbd.textContent = "I";
+  hint.appendChild(altKbd);
+  hint.appendChild(iKbd);
+  return hint;
+};
+
+/**
+ * Render the in-spotlight include-inactive toggle row. Lives inside the
+ * listbox as a `role="option"` LI so arrow-key navigation can land on it
+ * and Enter commits the toggle. Per UI-SPEC:
+ *
+ *   - OFF: muted muted-foreground text, transparent background, label
+ *     reads "Show inactive records too".
+ *   - ON : full-strength text, `--zas-row-hover` background, label reads
+ *     "✓ Showing inactive records" (with U+2713 checkmark prefix).
+ *   - Keyboard-highlighted: standard `.zas-row--active` accent overrides
+ *     both OFF and ON visuals — same "this is what Enter commits" signal
+ *     as any other row.
+ *
+ * `aria-pressed` reflects the actual toggle state (separate from the
+ * highlight). Screen readers read "Include inactive records, toggle,
+ * pressed" / "not pressed". No `aria-live` — the row itself is the
+ * announcement surface.
+ *
+ * `mousedown` (not `click`) with `preventDefault` keeps focus in the
+ * input, identical to `buildRow`.
+ *
+ * Caller convention: the controller (Plan 05) builds the listbox order,
+ * then calls this helper. The returned LI is the toggle row, in case the
+ * controller wants to scroll it into view.
+ *
+ * @param {HTMLUListElement} listbox
+ * @param {{ on: boolean, isHighlighted: boolean, onToggle: () => void }} opts
+ * @returns {HTMLLIElement}
+ */
+export const renderToggleRow = (listbox, opts) => {
+  const li = document.createElement("li");
+  /** @type {string[]} */
+  const classes = ["zas-control-row", "zas-control-row--toggle"];
+  if (opts.on === true) classes.push("zas-control-row--toggle-on");
+  if (opts.isHighlighted === true) classes.push("zas-row--active");
+  li.className = classes.join(" ");
+  li.setAttribute("role", "option");
+  li.setAttribute("aria-selected", opts.isHighlighted === true ? "true" : "false");
+  li.setAttribute("aria-pressed", opts.on === true ? "true" : "false");
+  li.setAttribute("data-zas-toggle", "include-inactive");
+  li.appendChild(buildToggleLabel(opts.on));
+  li.appendChild(buildToggleHint());
+  li.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    opts.onToggle();
+  });
+  listbox.appendChild(li);
+  return li;
 };

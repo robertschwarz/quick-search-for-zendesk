@@ -25,6 +25,8 @@ dialog[data-test-id="zas-dialog"] {
   --zas-row-active-fg: #ffffff;
   --zas-section-fg: #6b7280;
   --zas-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  --zas-badge-inactive-bg: rgba(0, 0, 0, 0.08);
+  --zas-badge-inactive-fg: #6b7280;
 }
 
 dialog[data-test-id="zas-dialog"][data-theme="dark"] {
@@ -36,6 +38,8 @@ dialog[data-test-id="zas-dialog"][data-theme="dark"] {
   --zas-row-active-fg: #ffffff;
   --zas-section-fg: #9ca3af;
   --zas-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  --zas-badge-inactive-bg: rgba(255, 255, 255, 0.08);
+  --zas-badge-inactive-fg: #9ca3af;
 }
 
 dialog[data-test-id="zas-dialog"] {
@@ -185,6 +189,29 @@ dialog[data-test-id="zas-dialog"]
   opacity: 0.85;
 }
 
+/* Phase 9 (v1.1): inactive-record badge + include-inactive control-row
+   toggle. See `.planning/phases/09-active-vs-inactive-records/09-UI-SPEC.md`. */
+
+dialog[data-test-id="zas-dialog"] .zas-row__badge--inactive {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--zas-badge-inactive-bg);
+  color: var(--zas-badge-inactive-fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row--active .zas-row__badge--inactive,
+dialog[data-test-id="zas-dialog"] .zas-row[aria-selected="true"] .zas-row__badge--inactive {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
 dialog[data-test-id="zas-dialog"] .zas-empty {
   padding: 16px;
   opacity: 0.6;
@@ -256,6 +283,57 @@ dialog[data-test-id="zas-dialog"] .zas-control-row {
 
 dialog[data-test-id="zas-dialog"] .zas-control-row {
   border-bottom: none;
+}
+
+/* Phase 9: include-inactive toggle row. Overrides the shared
+   `.zas-control-row` padding (15px) + font-size with the toggle-specific
+   values from UI-SPEC, and re-adds the bottom separator so the toggle
+   sits visually apart from the result rows beneath it. */
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--zas-border);
+  cursor: default;
+  user-select: none;
+  background: transparent;
+  color: var(--zas-section-fg);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle:hover {
+  background: var(--zas-row-hover);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle.zas-control-row--toggle-on {
+  background: var(--zas-row-hover);
+  color: var(--zas-fg);
+}
+
+/* Keyboard-highlighted state — accent overrides both OFF and ON. */
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle.zas-row--active,
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle[aria-selected="true"] {
+  background: var(--zas-row-active-bg);
+  color: var(--zas-row-active-fg);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-control-row__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Keep the Alt + I kbds legible against the accent when the toggle row
+   is keyboard-highlighted. */
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle.zas-row--active .zas-kbd,
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle[aria-selected="true"] .zas-kbd {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
 dialog[data-test-id="zas-dialog"] .zas-build-progress {
