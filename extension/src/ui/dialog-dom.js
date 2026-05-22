@@ -151,11 +151,16 @@ const buildKbd = (text, extraClass) => {
  * Build one hint group: `[kbd][kbd?]…  label`. Used three times in the
  * footer (navigate, open, new tab).
  *
+ * Returns the root span AND the label span so callers that need to
+ * mutate the label text at runtime (e.g. the "Open Link" → "Select"
+ * swap when the keyboard-active row is a settings picker) can hold a
+ * direct ref instead of querying for it.
+ *
  * @param {ReadonlyArray<HTMLElement>} keys
  *   Pre-built `<kbd>` elements rendered left-to-right.
  * @param {string} label
  *   Caption shown after the keys, e.g. "Open Link".
- * @returns {HTMLSpanElement}
+ * @returns {{ root: HTMLSpanElement, label: HTMLSpanElement }}
  */
 const buildHint = (keys, label) => {
   const span = document.createElement("span");
@@ -165,7 +170,7 @@ const buildHint = (keys, label) => {
   text.className = "zas-hint__label";
   text.textContent = label;
   span.appendChild(text);
-  return span;
+  return { root: span, label: text };
 };
 
 
@@ -231,7 +236,7 @@ const buildFooterCog = () => {
  * The modifier glyph adapts to platform (⌘ on Mac, "Ctrl" otherwise)
  * so the hint always matches what the user would actually press.
  *
- * @returns {{ footer: HTMLElement, cogButton: HTMLButtonElement, cogMenu: HTMLUListElement }}
+ * @returns {{ footer: HTMLElement, cogButton: HTMLButtonElement, cogMenu: HTMLUListElement, openHintLabel: HTMLSpanElement }}
  */
 const buildFooter = () => {
   const footer = document.createElement("footer");
@@ -255,12 +260,17 @@ const buildFooter = () => {
     "New Tab",
   );
 
-  right.appendChild(navHint);
-  right.appendChild(openHint);
-  right.appendChild(newTabHint);
+  right.appendChild(navHint.root);
+  right.appendChild(openHint.root);
+  right.appendChild(newTabHint.root);
   footer.appendChild(cog.wrap);
   footer.appendChild(right);
-  return { footer, cogButton: cog.button, cogMenu: cog.menu };
+  return {
+    footer,
+    cogButton: cog.button,
+    cogMenu: cog.menu,
+    openHintLabel: openHint.label,
+  };
 };
 
 /**
@@ -279,6 +289,7 @@ const buildFooter = () => {
  *   ghostSuffix: HTMLSpanElement,
  *   cogButton: HTMLButtonElement,
  *   cogMenu: HTMLUListElement,
+ *   openHintLabel: HTMLSpanElement,
  * }}
  *   Same-named refs the controller stores in its closure. The two
  *   ghost spans are exposed so the controller can update the
@@ -286,6 +297,9 @@ const buildFooter = () => {
  *   itself is presentational and not returned. The cog button + menu
  *   are exposed so the controller can populate the menu items from
  *   `controlPrefixNames` and wire toggle/select/escape behavior.
+ *   `openHintLabel` is the label span of the "⏎ Open Link" hint so
+ *   the controller can swap it to "Select" when the keyboard-active
+ *   row is a settings picker.
  */
 export const buildDialogElements = () => {
   const dialog = buildDialog();
@@ -293,7 +307,7 @@ export const buildDialogElements = () => {
   const { ghost, filler, suffix } = buildGhost();
   const inputWrap = buildInputWrap(input, ghost);
   const listbox = buildListbox();
-  const { footer, cogButton, cogMenu } = buildFooter();
+  const { footer, cogButton, cogMenu, openHintLabel } = buildFooter();
   dialog.appendChild(inputWrap);
   dialog.appendChild(listbox);
   dialog.appendChild(footer);
@@ -305,5 +319,6 @@ export const buildDialogElements = () => {
     ghostSuffix: suffix,
     cogButton,
     cogMenu,
+    openHintLabel,
   };
 };

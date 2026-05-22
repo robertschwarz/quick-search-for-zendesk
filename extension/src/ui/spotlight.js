@@ -145,21 +145,13 @@ export const createSpotlight = (opts) => {
     tenantHost,
   } = opts;
 
-  // Comma-separated literal "200, 400, 700, 2500" derived from the
-  // canonical SUPPORTED_TIERS array in tier-pref.js. Surfaced verbatim
-  // in info/error rows for the `rpm:` control so the valid set stays
-  // a single source of truth — when SUPPORTED_TIERS grows, the
-  // user-facing string follows.
-  const SUPPORTED_TIERS_DISPLAY = SUPPORTED_TIERS.join(", ");
-
-  /**
-   * Comma-separated literal "1, 3, 5, 7" derived from the canonical
-   * SUPPORTED_STALE_DAYS array in stale-pref.js. Surfaced in info/error
-   * rows for the `stale:` control so the valid set stays a single
-   * source of truth — when SUPPORTED_STALE_DAYS grows, the user-facing
-   * string follows automatically.
-   */
-  const SUPPORTED_STALE_DAYS_DISPLAY = SUPPORTED_STALE_DAYS.join(", ");
+  // SUPPORTED_TIERS_DISPLAY and SUPPORTED_STALE_DAYS_DISPLAY used to
+  // live here as comma-separated literals for the rpm:/stale: invalid-
+  // value error rows. v1.1 UAT removed the typed-value error branches
+  // entirely (always render picker), so neither string has a remaining
+  // consumer. Leaving them off the controller closure keeps the surface
+  // honest — if a future error-row caller appears, derive from
+  // SUPPORTED_TIERS / SUPPORTED_STALE_DAYS at the call site.
 
   /**
    * IDB store names whose normalized rows carry `active: boolean`.
@@ -305,6 +297,7 @@ export const createSpotlight = (opts) => {
   /** @type {HTMLUListElement | null} */ let listbox = null;
   /** @type {HTMLSpanElement | null} */ let ghostFiller = null;
   /** @type {HTMLSpanElement | null} */ let ghostSuffix = null;
+  /** @type {HTMLSpanElement | null} */ let openHintLabel = null;
   /** @type {IndexEntry[]} */ let filtered = [];
   let highlight = 0;
 
@@ -998,131 +991,64 @@ export const createSpotlight = (opts) => {
   const renderRpmControl = (parsed, host) => {
     if (listbox === null || input === null) return;
 
-    // Bare `rpm:` — render one selectable row per tier (D-06 revised
-    // after Phase 8 UAT). Each row uses `kind: "plain"` so it renders
-    // visually identical to a normal navigation row instead of the
-    // heavier `--action` card; the tier picker reads as "pick one"
-    // rather than "execute this action". `currentTier` may still be
-    // `null` if the dialog opened too recently for the cached read to
-    // land — rows render anyway, just without the "current" marker.
-    if (parsed.value === "") {
-      filtered = SUPPORTED_TIERS.map((tier) => {
-        /** @type {string[]} */
-        const marks = [];
-        if (tier === currentTier) marks.push("current");
-        if (tier === 200) marks.push("default");
-        return {
-          label: "rpm:" + tier,
-          url: "",
-          section: marks.join(" · "),
-          kind: /** @type {"plain"} */ ("plain"),
-          onActivate: () => {
-            void (async () => {
-              try {
-                await setTier(host, tier);
-                currentTier = tier;
-              } catch {
-                // Persisting the tier is best-effort. A throw here is
-                // rare (DB-open failure on a live tenant) and would
-                // otherwise leave the spotlight in a half-state; silent
-                // swallow keeps the failure mode consistent with
-                // `tierFor`'s "fall back to default" stance.
-              }
-              // Stay open and re-render so the "current" marker moves
-              // to the newly-selected row immediately. Guards against
-              // the user typing past `rpm:` while the write was in
-              // flight (e.g. picked a tier, then started typing
-              // something else) — only re-render if we're still on the
-              // bare-`rpm:` view.
-              if (input === null) return;
-              const stillBare = parseQuery(input.value);
-              if (
-                stillBare.kind === "control" &&
-                stillBare.prefix === "rpm" &&
-                stillBare.value === ""
-              ) {
-                refilter(input.value);
-              }
-            })();
-          },
-        };
-      });
-      // Preselect the current row so Enter is a no-op confirm (rather
-      // than re-saving). Falls back to the first row (200) when the
-      // cache hasn't loaded yet.
-      const idx = currentTier === null ? 0 : SUPPORTED_TIERS.indexOf(currentTier);
-      highlight = idx >= 0 ? idx : 0;
-      renderListbox(listbox, input, filtered, highlight, selectAt, "No results");
-      // Prepend the rationale header so a first-time user understands
-      // why they're being asked to pick at all. Kept short and factual:
-      // the why (no permission to read headers), the what (you pick),
-      // the safety (capped under each tier's limit). See 08-CONTEXT.md
-      // D-11 for the same framing in JSDoc on rate-limit.js.
-      renderControlHeader(
-        listbox,
-        "To keep this extension low-permission and client-side only, it can't read your Zendesk's rate limits. Set it yourself here — the extension caps its calls under each tier's limit to avoid breaching it.",
-      );
-      return;
-    }
-
-    // Invalid value (D-05 invalid branch). Validator already ran in
-    // parseQuery; nothing is persisted.
-    if (!parsed.valid) {
-      renderControlInfoRow(listbox, input, {
-        variant: "error",
-        title: "Unsupported tier: " + parsed.value,
-        detail: "Valid options: " + SUPPORTED_TIERS_DISPLAY,
-      });
-      return;
-    }
-
-    // Valid value (D-05 valid branch). parsed.value is guaranteed to
-    // be one of the supported-tier strings by the parser; Number()
-    // produces 200 | 400 | 700 | 2500 verbatim.
-    const tierNum = Number(parsed.value);
-    /** @type {200 | 400 | 700 | 2500} */
-    // SUPPORTED_TIERS membership is enforced by the parser's
-    // RPM_VALID_VALUES list; this cast narrows to the union for the
-    // pacing-detail helper.
-    const tier =
-      tierNum === 200 || tierNum === 400 || tierNum === 700 || tierNum === 2500
-        ? tierNum
-        : 200;
-    renderControlInfoRow(listbox, input, {
-      variant: "info",
-      title: "rpm: " + tier,
-      detail: "saving…",
+    // v1.1 UAT (`260522-jqx`): always render the tier picker, never
+    // auto-save on typed `rpm:N`. The pre-rework valid-typed branch
+    // dispatched `setTier` immediately on every keystroke, which felt
+    // surprising — the user hadn't confirmed the choice yet. Picker-
+    // only flow: user picks via click or arrow+Enter, then `onActivate`
+    // saves. The typed N (if any) preselects the matching row; an
+    // unrecognised typed value falls through to the current tier.
+    filtered = SUPPORTED_TIERS.map((tier) => {
+      /** @type {string[]} */
+      const marks = [];
+      if (tier === currentTier) marks.push("current");
+      if (tier === 200) marks.push("default");
+      return {
+        label: "rpm:" + tier,
+        url: "",
+        section: marks.join(" · "),
+        kind: /** @type {"plain"} */ ("plain"),
+        onActivate: () => {
+          void (async () => {
+            try {
+              await setTier(host, tier);
+              currentTier = tier;
+            } catch {
+              // Persisting the tier is best-effort. A throw here is
+              // rare (DB-open failure on a live tenant) and would
+              // otherwise leave the spotlight in a half-state; silent
+              // swallow keeps the failure mode consistent with
+              // `tierFor`'s "fall back to default" stance.
+            }
+            // Re-render so the "current" marker moves to the newly-
+            // selected row. The async-write guard from the prior
+            // implementation is no longer required (no info-row state
+            // to abort), but we still re-parse the input to avoid
+            // re-rendering once the user has typed past the control.
+            if (input === null) return;
+            const stillRpm = parseQuery(input.value);
+            if (stillRpm.kind === "control" && stillRpm.prefix === "rpm") {
+              refilter(input.value);
+            }
+          })();
+        },
+      };
     });
-    void (async () => {
-      try {
-        await setTier(host, tier);
-      } catch (err) {
-        if (input === null || listbox === null) return;
-        const message =
-          err instanceof Error ? err.message : "unknown error";
-        renderControlInfoRow(listbox, input, {
-          variant: "error",
-          title: "Couldn't save tier",
-          detail: message,
-        });
-        return;
-      }
-      if (input === null || listbox === null) return;
-      const stillSame = parseQuery(input.value);
-      if (
-        stillSame.kind !== "control" ||
-        stillSame.prefix !== "rpm" ||
-        stillSame.value !== parsed.value
-      ) {
-        return;
-      }
-      currentTier = tier;
-      renderControlInfoRow(listbox, input, {
-        variant: "ok",
-        title: "rpm: " + tier + " · saved",
-        detail: "",
-      });
-    })();
+    // Preselect: typed value if it matches a supported tier, else
+    // the current tier, else the first row.
+    const typedNum = parsed.value === "" ? null : Number(parsed.value);
+    const typedIdx =
+      typedNum !== null && Number.isFinite(typedNum)
+        ? SUPPORTED_TIERS.indexOf(/** @type {200 | 400 | 700 | 2500} */ (typedNum))
+        : -1;
+    const currentIdx = currentTier === null ? -1 : SUPPORTED_TIERS.indexOf(currentTier);
+    highlight = typedIdx >= 0 ? typedIdx : (currentIdx >= 0 ? currentIdx : 0);
+    renderListbox(listbox, input, filtered, highlight, selectAt, "No results");
+    // Rationale header — kept short and factual.
+    renderControlHeader(
+      listbox,
+      "To keep this extension low-permission and client-side only, it can't read your Zendesk's rate limits. Set it yourself here — the extension caps its calls under each tier's limit to avoid breaching it.",
+    );
   };
 
   /**
@@ -1161,129 +1087,64 @@ export const createSpotlight = (opts) => {
   const renderStaleControl = (parsed, host) => {
     if (listbox === null || input === null) return;
 
-    const VALID_OPTIONS_DETAIL =
-      "Valid options: " + SUPPORTED_STALE_DAYS_DISPLAY + " days";
-
-    // Bare `stale:` — render one selectable row per supported day count.
-    // Visual treatment matches `renderRpmControl`'s tier picker exactly
-    // so the two control surfaces read as a single pattern. The
-    // explanatory header sits above the rows.
-    if (parsed.value === "") {
-      filtered = SUPPORTED_STALE_DAYS.map((days) => {
-        /** @type {string[]} */
-        const marks = [];
-        if (days === currentStaleDays) marks.push("current");
-        if (days === DEFAULT_STALE_DAYS) marks.push("default");
-        return {
-          label: "stale:" + days,
-          url: "",
-          section: marks.join(" · "),
-          kind: /** @type {"plain"} */ ("plain"),
-          onActivate: () => {
-            void (async () => {
-              try {
-                await setStaleDays(host, days);
-                currentStaleDays = days;
-              } catch {
-                // Persisting is best-effort; rare DB-open failure on a
-                // live tenant. Silent swallow matches `getStaleDays`'s
-                // "fall back to default" stance (08-CONTEXT.md D-03)
-                // and the same pattern in `renderRpmControl`.
-              }
-              // Stay open + re-render so the "current" marker moves
-              // to the newly-selected row immediately. Guard against
-              // the user typing past `stale:` while the write was in
-              // flight — only re-render if we're still on the bare
-              // view.
-              if (input === null) return;
-              const stillBare = parseQuery(input.value);
-              if (
-                stillBare.kind === "control" &&
-                stillBare.prefix === "stale" &&
-                stillBare.value === ""
-              ) {
-                refilter(input.value);
-              }
-            })();
-          },
-        };
-      });
-      // Preselect the current value so Enter is a no-op confirm. Falls
-      // back to the default index if the cached read hasn't landed.
-      const idx = SUPPORTED_STALE_DAYS.indexOf(currentStaleDays);
-      const defaultIdx = SUPPORTED_STALE_DAYS.indexOf(DEFAULT_STALE_DAYS);
-      highlight = idx >= 0 ? idx : (defaultIdx >= 0 ? defaultIdx : 0);
-      renderListbox(listbox, input, filtered, highlight, selectAt, "No results");
-      // Rationale header — short, factual, mirrors the rpm: framing.
-      // Explains what stale TTL is, why the user might want to tune it,
-      // and what changing it does.
-      renderControlHeader(
-        listbox,
-        "Show a Stale badge when a search cache is older than N days, prompting a rebuild. Lower values catch admin changes sooner at the cost of more rebuild prompts; the default (3) balances both.",
-      );
-      return;
-    }
-
-    // Invalid value — validator already ran in parseQuery; nothing is
-    // persisted. Title uses `Unsupported value:` (not `Unsupported
-    // tier:`) for consistency with prior copy.
-    if (!parsed.valid) {
-      renderControlInfoRow(listbox, input, {
-        variant: "error",
-        title: "Unsupported value: " + parsed.value,
-        detail: VALID_OPTIONS_DETAIL,
-      });
-      return;
-    }
-
-    // Valid value. The parser enforced canonical-integer form via the
-    // /^[1-9][0-9]*$/ regex pre-check, AND membership in
-    // SUPPORTED_STALE_DAYS via isValidStaleDays. Number(parsed.value)
-    // is therefore guaranteed to be one of 1/3/5/7.
-    const n = Number(parsed.value);
-
-    // In-flight row rendered synchronously; save fires asynchronously.
-    // Ellipsis is U+2026 per 10-UI-SPEC Copywriting Contract.
-    renderControlInfoRow(listbox, input, {
-      variant: "info",
-      title: "stale: " + n,
-      detail: "saving…",
+    // v1.1 UAT (`260522-jqx`): always render the picker, never auto-
+    // save on typed `stale:N`. Mirrors the rpm: rework — pick-only flow,
+    // the typed N preselects a matching row, unrecognised typed values
+    // fall through to the current TTL.
+    filtered = SUPPORTED_STALE_DAYS.map((days) => {
+      /** @type {string[]} */
+      const marks = [];
+      if (days === currentStaleDays) marks.push("current");
+      if (days === DEFAULT_STALE_DAYS) marks.push("default");
+      return {
+        label: "stale:" + days,
+        url: "",
+        section: marks.join(" · "),
+        kind: /** @type {"plain"} */ ("plain"),
+        onActivate: () => {
+          void (async () => {
+            try {
+              await setStaleDays(host, days);
+              currentStaleDays = days;
+            } catch {
+              // Persisting is best-effort; rare DB-open failure on a
+              // live tenant. Silent swallow matches `getStaleDays`'s
+              // "fall back to default" stance (08-CONTEXT.md D-03).
+            }
+            // Re-render so the "current" marker moves to the newly-
+            // selected row. Only re-render if still on the stale:
+            // control surface.
+            if (input === null) return;
+            const stillStale = parseQuery(input.value);
+            if (stillStale.kind === "control" && stillStale.prefix === "stale") {
+              refilter(input.value);
+            }
+          })();
+        },
+      };
     });
-
-    void (async () => {
-      try {
-        await setStaleDays(host, n);
-      } catch (err) {
-        if (input === null || listbox === null) return;
-        const message = err instanceof Error ? err.message : "unknown error";
-        renderControlInfoRow(listbox, input, {
-          variant: "error",
-          title: "Couldn't save stale TTL",
-          detail: message,
-        });
-        return;
-      }
-      // Async-write protection: abort render if the user has typed past
-      // `stale:N` while the write was in flight (mirrors rpm: pattern).
-      if (input === null || listbox === null) return;
-      const stillSame = parseQuery(input.value);
-      if (
-        stillSame.kind !== "control" ||
-        stillSame.prefix !== "stale" ||
-        stillSame.value !== parsed.value
-      ) {
-        return;
-      }
-      // Update the cached value immediately so Plan 05's badge logic
-      // reflects the new TTL on the next object-mode render without
-      // requiring a dialog reopen.
-      currentStaleDays = n;
-      renderControlInfoRow(listbox, input, {
-        variant: "ok",
-        title: "stale: " + n + " · saved",
-        detail: "",
-      });
-    })();
+    // Preselect: typed value if it matches a supported day count,
+    // else the current stored value, else the default.
+    const typedNum = parsed.value === "" ? null : Number(parsed.value);
+    const typedIdx =
+      typedNum !== null && Number.isFinite(typedNum)
+        ? SUPPORTED_STALE_DAYS.indexOf(typedNum)
+        : -1;
+    const currentIdx = SUPPORTED_STALE_DAYS.indexOf(currentStaleDays);
+    const defaultIdx = SUPPORTED_STALE_DAYS.indexOf(DEFAULT_STALE_DAYS);
+    highlight =
+      typedIdx >= 0
+        ? typedIdx
+        : currentIdx >= 0
+          ? currentIdx
+          : defaultIdx >= 0
+            ? defaultIdx
+            : 0;
+    renderListbox(listbox, input, filtered, highlight, selectAt, "No results");
+    renderControlHeader(
+      listbox,
+      "Show a Stale badge when a search cache is older than N days, prompting a rebuild. Lower values catch admin changes sooner at the cost of more rebuild prompts; the default (3) balances both.",
+    );
   };
 
   /**
@@ -1378,6 +1239,32 @@ export const createSpotlight = (opts) => {
     }
     currentSuggestion = parsed.kind === "static" ? computeSuggestion(q) : "";
     paintGhost(q, currentSuggestion);
+    refreshOpenHintLabel();
+  };
+
+  /**
+   * Swap the footer's "⏎ Open Link" hint to "Select" when the
+   * keyboard-active row is a settings picker, "Open Link" otherwise.
+   *
+   * Heuristic: `kind: "plain"` is used today only by the rpm: and
+   * stale: tier-picker rows (see `renderRpmControl` / `renderStaleControl`).
+   * If a future row reuses `kind: "plain"` for a non-settings purpose
+   * the heuristic will need refining — at that point the cleanest move
+   * is a dedicated `kind: "setting"` variant in the IndexEntry typedef.
+   *
+   * No-op when the dialog hasn't been built yet (the label ref is
+   * captured in `buildDialog`).
+   *
+   * @returns {void}
+   */
+  const refreshOpenHintLabel = () => {
+    if (openHintLabel === null) return;
+    const active = filtered[highlight];
+    const isSetting =
+      active !== undefined &&
+      active.kind === "plain" &&
+      typeof active.onActivate === "function";
+    openHintLabel.textContent = isSetting ? "Select" : "Open Link";
   };
 
   /**
@@ -1531,6 +1418,7 @@ export const createSpotlight = (opts) => {
     listbox = built.listbox;
     ghostFiller = built.ghostFiller;
     ghostSuffix = built.ghostSuffix;
+    openHintLabel = built.openHintLabel;
     wireDialogChrome(dialog);
     document.body.appendChild(dialog);
     wireCogwheel(built.cogButton, built.cogMenu, input);
@@ -1538,7 +1426,7 @@ export const createSpotlight = (opts) => {
       input, listbox, refilter, selectAt,
       getFiltered: () => filtered,
       getHighlight: () => highlight,
-      setHighlight: (h) => { highlight = h; },
+      setHighlight: (h) => { highlight = h; refreshOpenHintLabel(); },
       acceptSuggestion,
       isToggleRowVisible: () => toggleRowVisible,
       toggleIncludeInactive: () => {
