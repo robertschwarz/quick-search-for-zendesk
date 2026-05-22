@@ -317,3 +317,13 @@ This phase's discussion was deferred to the UI-researcher level (no prior CONTEX
 4. **No new UI for schema-bump migration.** The STATE-04 schema bump is a developer concern. The cache-invalidation behavior already has a UI (`zas-row--action` build prompt). Adding migration copy would expose internals and confuse users who never thought about cache to begin with.
 
 5. **Active rows are unannotated.** Only the minority case (inactive) is badged. Reduces noise; consistent with the existing row template where the secondary `section` text is itself muted.
+
+---
+
+## Dynamic Content `active` Confirmation (D-02)
+
+**Source:** [Zendesk dynamic_content items endpoint docs](https://developer.zendesk.com/api-reference/ticketing/ticket-management/dynamic_content/)
+**Date checked:** 2026-05-22
+**Finding:** Items do NOT expose a top-level boolean `active` field — dynamic content items have `default_locale_id`, `outdated`, `placeholder`, `variants[]`, but no `active` flag. Activation is a per-variant property (`variants[].active`), not a list-row property.
+**Disposition:** Keep dynamic_content non-participating (current default per D-01).
+**Rationale:** Per-variant activation does not map onto the row-level `{id, name, active}` cache shape — a participating route needs a single boolean to filter on, and dynamic content has none at the item level.
