@@ -1,9 +1,9 @@
 ---
 gsd_state_version: 1.0
 milestone: v1.1
-milestone_name: milestone
+milestone_name: — Cache & search fixes
 status: completed
-last_updated: "2026-05-22T09:10:20.325Z"
+last_updated: "2026-05-22T09:35:17.335Z"
 last_activity: 2026-05-22 -- Phase 09 marked complete
 progress:
   total_phases: 3
