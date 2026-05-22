@@ -105,7 +105,13 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
   2. A root `CHANGELOG.md` exists in Keep-a-Changelog format with a complete `[1.1.0]` entry that lists the v1.1 user-facing changes (Phase 8 rate-limit picker, Phase 9 active/inactive filter, Phase 10 signature + stale UI, plus the cogwheel + Options affordances).
   3. `docs/store-listings/chrome.md` is a plain-text file (Chrome Web Store description fields strip markdown markup — bullets must be unicode bullets, no `**bold**`, no `# headings`). The content reflects the v1.1 feature set.
   4. A new `docs/store-listings/changelog.md` (or similarly named) exists with marketplace-formatted release notes that can be pasted into the AMO "What's New" field and the Chrome Web Store "Single purpose" / change description fields. This file is distinct from the root `CHANGELOG.md` — terse, customer-facing, per-marketplace formatting hints inline.
-**Plans**: 0 plans (run `/gsd-plan-phase 11` to break down)
+**Plans**: 6 plans
+- [ ] 11-01-PLAN.md — manifest version bump 1.0.0 -> 1.1.0
+- [ ] 11-02-PLAN.md — root CHANGELOG.md create (Keep-a-Changelog, [1.1.0] + [1.0.0] backfill)
+- [ ] 11-03-PLAN.md — docs/store-listings/chrome.md plain-text rewrite (v1.1 inline)
+- [ ] 11-04-PLAN.md — docs/store-listings/firefox.md v1.1 refresh (AMO markdown)
+- [ ] 11-05-PLAN.md — docs/store-listings/changelog.md new (AMO + Chrome blocks)
+- [ ] 11-06-PLAN.md — adjacent docs sweep + repo-wide version-string gate
 **UI hint**: no
 
 ---
@@ -117,4 +123,4 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 | 8. Safe rate-limit default | 4/4 | Complete | 2026-05-21 |
 | 9. Active vs. inactive records | 5/5 | Complete | 2026-05-22 |
 | 10. Cache freshness signature | 6/6 | Complete | 2026-05-22 |
-| 11. v1.1 release packaging | 0/? | Planned | — |
+| 11. v1.1 release packaging | 0/6 | Planned | — |
