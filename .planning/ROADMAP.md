@@ -68,7 +68,12 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
   2. A user can include inactive records in the current search via an in-spotlight affordance (modifier key, prefix variant, or visible toggle) — no settings page, no reload.
   3. When inactive records are shown, the user can tell at a glance which result rows are inactive vs. active (e.g. a tag, dimmed style, or status badge).
   4. The active/inactive filter applies instantly as the user types, without an additional API request per keystroke.
-**Plans**: TBD
+**Plans**: 5 plans
+- [ ] 09-01-PLAN.md — Schema bump v2→v3 + participating-route normalizers
+- [ ] 09-02-PLAN.md — UI-SPEC D-14 coupling note + dynamic_content disposition
+- [ ] 09-03-PLAN.md — partitionByActive single-pass filter helper
+- [ ] 09-04-PLAN.md — Inactive badge + toggle row + CSS tokens + empty-state copy
+- [ ] 09-05-PLAN.md — Controller wiring + Alt+I keymap + human-verify checkpoint
 **UI hint**: yes
 
 ### Phase 10: Cache freshness signature
@@ -90,5 +95,5 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 8. Safe rate-limit default | 4/4 | Complete | 2026-05-21 |
-| 9. Active vs. inactive records | 0/0 | Not started | — |
+| 9. Active vs. inactive records | 0/5 | Not started | — |
 | 10. Cache freshness signature | 0/0 | Not started | — |
