@@ -2,8 +2,8 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: release packaging — version bump, CHANGELOG, store-listings refresh
-status: completed
-last_updated: "2026-05-22T13:00:30.149Z"
+status: "v1.1 milestone shipped — PR #14 open for review"
+last_updated: "2026-05-22T13:05:30.228Z"
 last_activity: 2026-05-22 -- Phase 11 marked complete
 progress:
   total_phases: 4
@@ -17,7 +17,7 @@ progress:
 
 **Project:** Zendesk Admin Shortcuts
 **Active milestone:** v1.1 — Cache & search fixes
-**Status:** Phase 11 complete
+**Status:** v1.1 milestone shipped — PR #14 open for review
 
 ## Current Position
 
