@@ -24,6 +24,13 @@
 - [x] **DIFF-02** — Cache freshness check correctly detects equal-count churn (e.g. one record deleted and one created between checks) and signals a rebuild.
 - [x] **DIFF-03** — A user has a visible signal in the spotlight when their cache is stale, prompting a rebuild.
 
+### Release Packaging (REL) — v1.1 ship
+
+- [ ] **REL-01** — Version string bumped to `1.1.0` everywhere it appears in the repo (manifest, version-stamped docs).
+- [ ] **REL-02** — Root `CHANGELOG.md` exists in Keep-a-Changelog format with a complete `[1.1.0]` entry covering the v1.1 user-facing changes.
+- [ ] **REL-03** — `docs/store-listings/chrome.md` is markdown-free plain text (Chrome Web Store description fields do not render markdown).
+- [ ] **REL-04** — A new `docs/store-listings/changelog.md` (or similar) ships marketplace-formatted release notes distinct from the root `CHANGELOG.md` — terse, customer-facing, with per-store formatting hints.
+
 ## Future Requirements
 
 - Single manifest for Chrome + Firefox (#9). Deferred — non-trivial dev-mode warning interactions on both stores; revisit after v1.1 ships.
@@ -48,10 +55,15 @@
 | DIFF-01 | Phase 10 — Cache freshness signature | Complete |
 | DIFF-02 | Phase 10 — Cache freshness signature | Complete |
 | DIFF-03 | Phase 10 — Cache freshness signature | Complete |
+| REL-01 | Phase 11 — v1.1 release packaging | Pending |
+| REL-02 | Phase 11 — v1.1 release packaging | Pending |
+| REL-03 | Phase 11 — v1.1 release packaging | Pending |
+| REL-04 | Phase 11 — v1.1 release packaging | Pending |
 
-**Coverage:** 9 / 9 requirements mapped (RATE × 2 + STATE × 4 + DIFF × 3). No orphans.
+**Coverage:** 13 / 13 requirements mapped (RATE × 2 + STATE × 4 + DIFF × 3 + REL × 4). No orphans.
 
 ---
 
 *Created: 2026-05-21 — v1.1 cache & search fixes milestone*
 *Traceability filled: 2026-05-21 — Phases 8–10*
+*Phase 11 added: 2026-05-22 — release packaging*

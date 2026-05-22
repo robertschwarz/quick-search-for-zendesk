@@ -2,32 +2,32 @@
 gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: — Cache & search fixes
-status: milestone_complete
-last_updated: 2026-05-22T11:51:16.835Z
-last_activity: 2026-05-22 — Phase 10 complete; v1.1 milestone wrapped
+status: in_progress
+last_updated: 2026-05-22T12:00:00.000Z
+last_activity: 2026-05-22 — Phase 11 added for v1.1 release packaging
 progress:
-  total_phases: 3
+  total_phases: 4
   completed_phases: 3
   total_plans: 15
   completed_plans: 15
-  percent: 100
-stopped_at: Milestone complete (Phase 10 was final phase)
+  percent: 75
+stopped_at: Phase 10 complete; Phase 11 (release packaging) pending plan
 ---
 
 # Project State
 
 **Project:** Zendesk Admin Shortcuts
 **Active milestone:** v1.1 — Cache & search fixes
-**Status:** Milestone complete
+**Status:** Feature work complete (Phases 8–10); Phase 11 release packaging pending
 
 ## Current Position
 
-Phase: 10 — complete
-Plan: 6/6 complete
-Status: v1.1 milestone complete (final phase shipped)
+Phase: 11 — pending plan
+Plan: 0/? planned
+Status: Phase 10 shipped; Phase 11 added for version bump + CHANGELOG + store-listings refresh
 Last activity: 2026-05-22
 
-**Next step:** `/gsd-complete-milestone` to archive v1.1, or `/gsd-new-milestone` to scope v1.2.
+**Next step:** `/gsd-discuss-phase 11` → `/gsd-plan-phase 11` → `/gsd-execute-phase 11`.
 
 ### Quick Tasks Completed
 

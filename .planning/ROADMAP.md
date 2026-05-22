@@ -5,7 +5,7 @@
 - ✅ **v1.0 — Cmd+K focus** (abandoned 2026-05-04). Wrong target. Artifacts in `.planning/milestones/v1/`.
 - ✅ **v2.0 — Spotlight overlay** (shipped 2026-05-04). Phases 1–4. Artifacts in `.planning/phase-{1..4}/`.
 - ✅ **v3.0 — Object Search** (shipped 2026-05-06). Phases 5–7. See `.planning/milestones/v3-ROADMAP.md` and `.planning/milestones/v3-phases/`.
-- ⏳ **v1.1 — Cache & search fixes** (active). Phases 8–10. Addresses GitHub issues #7, #8, #12 against the v1.0.0 public release.
+- ⏳ **v1.1 — Cache & search fixes** (active). Phases 8–11. Addresses GitHub issues #7, #8, #12 against the v1.0.0 public release, plus the v1.1 release-packaging pass (Phase 11).
 
 ## Active
 
@@ -20,23 +20,24 @@ Standalone (no milestone — devex / release infrastructure):
 **Project:** Zendesk Admin Shortcuts
 **Milestone:** v1.1 — Cache & search fixes
 **Granularity:** Coarse
-**Phases:** 3 (numbered 8–10, continuing from v3.0)
-**Status:** Not started
+**Phases:** 4 (numbered 8–11, continuing from v3.0)
+**Status:** In progress (3/4 phases complete)
 
 ## Overview
 
-This is a correctness-bug milestone, not a feature build. Phases group related fixes that share code, schema, or test surface.
+This is a correctness-bug milestone, not a feature build. Phases group related fixes that share code, schema, or test surface. Phase 11 is the release-packaging pass that ships the v1.1 deliverables.
 
 | # | Phase | Goal | Requirements | Success Criteria |
 |---|---|---|---|---|
 | 8 | Safe rate-limit default | Tier-aware pacing replaces the hardcoded 700rpm baseline; user picks tier via `rpm:N` spotlight prefix; second-429 throw suggests next-lower tier | RATE-01, RATE-02 | 3 |
 | 9 | Active vs. inactive records | Search defaults to active records; user can opt in to inactive ones in-spotlight, with clear visual distinction | STATE-01, STATE-02, STATE-03, STATE-04 | 4 |
-| 10 | Cache freshness signature | 6/6 | Complete    | 2026-05-22 |
+| 10 | Cache freshness signature | Stale check catches renames + equal-count churn; visible Stale badge surfaces rebuild prompt | DIFF-01, DIFF-02, DIFF-03 | 3 |
+| 11 | v1.1 release packaging | Version bump 1.0.0 → 1.1.0; root CHANGELOG.md; refreshed store-listings (Chrome plain-text, AMO markdown) + marketplace changelog snippet | REL-01, REL-02, REL-03, REL-04 | 4 |
 
 ## Coverage
 
-- **Total v1.1 requirements:** 9 (RATE × 2 + STATE × 4 + DIFF × 3)
-- **Mapped:** 9 / 9 ✅
+- **Total v1.1 requirements:** 13 (RATE × 2 + STATE × 4 + DIFF × 3 + REL × 4)
+- **Mapped:** 13 / 13 ✅
 - **Orphans:** none
 
 ---
@@ -94,6 +95,19 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 - [x] 10-06-PLAN.md — UAT checklist + human-verify sign-off
 **UI hint**: yes
 
+### Phase 11: v1.1 release packaging — version bump, CHANGELOG, store-listings refresh
+
+**Goal**: Ship the v1.1 release artifacts so the Chrome Web Store and Firefox AMO listings reflect the cache/search-fix work shipped in Phases 8–10.
+**Depends on**: Phase 10 (final feature work must be in `main` before the version bump and release notes are written).
+**Requirements**: REL-01, REL-02, REL-03, REL-04
+**Success Criteria** (what must be TRUE):
+  1. The on-disk version string is `1.1.0` everywhere it appears — `extension/manifest.json`, any other version-stamped file the codebase grows by then, and the docs referencing the current shipping version. The bump itself is `1.0.0` → `1.1.0`.
+  2. A root `CHANGELOG.md` exists in Keep-a-Changelog format with a complete `[1.1.0]` entry that lists the v1.1 user-facing changes (Phase 8 rate-limit picker, Phase 9 active/inactive filter, Phase 10 signature + stale UI, plus the cogwheel + Options affordances).
+  3. `docs/store-listings/chrome.md` is a plain-text file (Chrome Web Store description fields strip markdown markup — bullets must be unicode bullets, no `**bold**`, no `# headings`). The content reflects the v1.1 feature set.
+  4. A new `docs/store-listings/changelog.md` (or similarly named) exists with marketplace-formatted release notes that can be pasted into the AMO "What's New" field and the Chrome Web Store "Single purpose" / change description fields. This file is distinct from the root `CHANGELOG.md` — terse, customer-facing, per-marketplace formatting hints inline.
+**Plans**: 0 plans (run `/gsd-plan-phase 11` to break down)
+**UI hint**: no
+
 ---
 
 ## Progress
@@ -102,4 +116,5 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 |-------|----------------|--------|-----------|
 | 8. Safe rate-limit default | 4/4 | Complete | 2026-05-21 |
 | 9. Active vs. inactive records | 5/5 | Complete | 2026-05-22 |
-| 10. Cache freshness signature | 0/6 | Planned | — |
+| 10. Cache freshness signature | 6/6 | Complete | 2026-05-22 |
+| 11. v1.1 release packaging | 0/? | Planned | — |
