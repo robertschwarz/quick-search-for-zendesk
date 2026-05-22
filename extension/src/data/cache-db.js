@@ -1,20 +1,25 @@
 // @ts-check
 "use strict";
 
+import { SIGNATURE_ALGO } from "./signature.js";
+
 /**
  * IndexedDB wrapper for the per-tenant object cache.
  *
  * Each Zendesk tenant gets its own database (`zas-cache:<hostname>`).
- * Object IDs are tenant-scoped — a trigger with id 42 on `acme.zendesk.com`
- * has nothing to do with id 42 on `acme-sandbox.zendesk.com` — so cache
- * isolation is enforced at the database name level, not at the row level.
+ * Object IDs are tenant-scoped — a trigger with id 42 on
+ * `your-tenant.zendesk.com` has nothing to do with id 42 on
+ * `your-tenant-sandbox.zendesk.com` — so cache isolation is enforced at the
+ * database name level, not at the row level.
  *
  * Two object stores per database:
  *
  *   - `_meta`  — keyPath `type`. One row per object type with the shape
- *                `{ type, builtAt: ISO8601, count: number }`. The count
- *                lets the precheck in `background.js` decide whether to
- *                skip a rebuild without scanning the records store.
+ *                `{ type, builtAt: ISO8601, count, signature, signatureAlgo }`.
+ *                `signature` is the FNV-1a 32-bit hex of the cache contents at
+ *                build time; compared at rebuild-decision time in
+ *                `background.js#runBuild` to decide between `touchBuiltAt` and
+ *                full `writeCache` (D-13).
  *   - `<type>` — one store per object type (e.g. `triggers`,
  *                `automations`). keyPath `id`. Rows are minimal:
  *                `{ id: number, name: string }`. Two keys, no more —
@@ -33,6 +38,13 @@
  * existing `zas-row--action` build-action row. No new migration UI is
  * shown (D-06); the 4 non-participating stores are left intact (D-05).
  *
+ * Phase 10 (v1.1) brings v4, adding a deterministic content signature to
+ * every meta row; the v3→v4 upgrade destructively clears ALL 12 record
+ * stores plus their `_meta` rows so the next prefix-search triggers a
+ * clean rebuild via the existing `zas-row--action` build-action row
+ * (no new migration UI per D-12). The signature is computed by
+ * `signature.js#fnv1a32Hex` and written by `writeCache`.
+ *
  * The whole module is a thin Promise wrapper around the native callback-
  * based IDB API. No third-party libraries.
  */
@@ -45,9 +57,13 @@
  * object stores' rows to `{id, name, active}`; the v2→v3 upgrade
  * destructively clears the 8 participating stores so the next prefix-
  * search triggers a clean rebuild via the existing build-action row
- * (no new migration UI per D-06).
+ * (no new migration UI per D-06). Phase 10 (v1.1) brings v4,
+ * destructively clearing ALL 12 record stores + their `_meta` rows so
+ * the next prefix-search builds with a signature carried on the meta
+ * row. Accepted tradeoff: every existing cache is wiped on upgrade;
+ * rebuild traffic is paced by Phase 8's tier-aware rate limiter (D-11).
  */
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 /**
  * Object stores created on first open / version upgrade.
@@ -124,9 +140,18 @@ const PARTICIPATING_STORES = Object.freeze([
  * by `type`.
  *
  * @typedef {Object} CacheMeta
- * @property {string} type      — matches the records store name
- * @property {string} builtAt   — ISO8601 timestamp of the last successful build
- * @property {number} count     — number of records in the matching store
+ * @property {string} type           — matches the records store name
+ * @property {string} builtAt        — ISO8601 timestamp of the last successful build
+ * @property {number} count          — number of records in the matching store
+ * @property {string} signature      — FNV-1a 32-bit hex of the cache contents at
+ *                                     build time (8-char lowercase hex). Compared at
+ *                                     rebuild-decision time in background.js#runBuild
+ *                                     to decide between touchBuiltAt and full writeCache
+ *                                     (D-13).
+ * @property {"fnv1a32"} signatureAlgo — Discriminator for the hash function. A future
+ *                                       comparator that sees a row with a different algo
+ *                                       treats it as "signature unknown" and triggers a
+ *                                       clean rebuild (D-14).
  */
 
 /**
@@ -238,6 +263,43 @@ const purgeParticipatingStoresV3 = (db, tx) => {
 };
 
 /**
+ * Destructively clear ALL 12 record stores AND remove every `_meta` row
+ * during the v1→v4 / v2→v4 / v3→v4 upgrade. Runs inside
+ * `onupgradeneeded`, on the version-change transaction supplied by IDB.
+ *
+ * After this, `readMeta` returns `{builtAt: null, count: 0}` for every
+ * cleared store (signature and signatureAlgo absent), which makes the
+ * existing `zas-row--action` build-action row fire on the next
+ * prefix-search and trigger a fresh build carrying the new signature
+ * field (D-12 — no new migration UI).
+ *
+ * Why destructive (D-11): signature lives on `_meta`, but the only way
+ * to populate it is to refetch records and compute it from them. There
+ * is no "compute signature from cached items" path because pre-v4 caches
+ * were written without the sort-by-id determinism invariant. Clearing
+ * forces a clean rebuild. The rebuild cost is mitigated by Phase 8's
+ * tier-aware rate limiter. This upgrade covers what v2→v3 would have
+ * done (the 8 participating stores) plus the 4 non-participating stores,
+ * so v3→v4 supersedes the earlier helper entirely.
+ *
+ * @param {IDBDatabase} db
+ *   Used only to consult `objectStoreNames` so we don't try to clear a
+ *   store that doesn't yet exist (defensive for partial-upgrade edge
+ *   cases). The upgrade transaction is the source of write authority.
+ * @param {IDBTransaction} tx
+ *   The version-change transaction sourced from `request.transaction`
+ *   in `onupgradeneeded`. Closes implicitly when the upgrade resolves.
+ * @returns {void}
+ */
+const purgeAllStoresV4 = (db, tx) => {
+  RECORD_STORES.forEach((storeName) => {
+    if (!db.objectStoreNames.contains(storeName)) return;
+    tx.objectStore(storeName).clear();
+    tx.objectStore(META_STORE).delete(storeName);
+  });
+};
+
+/**
  * Open (or create) the per-tenant cache database. The first call ever
  * for a tenant fires `onupgradeneeded` and runs `installSchema`;
  * subsequent calls just resolve to the open handle.
@@ -257,11 +319,14 @@ export const openCacheDb = (tenantHost) =>
       const ev = /** @type {IDBVersionChangeEvent} */ (event);
       const oldVersion = ev.oldVersion;
       installSchema(request.result);
-      // v2→v3 destructive upgrade for the 8 participating stores (D-05).
-      // Skip on brand-new installs (oldVersion === 0) — nothing to clear,
-      // and the build-action row will fire naturally on first search.
-      if (oldVersion >= 1 && oldVersion < 3 && request.transaction !== null) {
-        purgeParticipatingStoresV3(request.result, request.transaction);
+      // v1→v4 / v2→v4 / v3→v4 destructive upgrade — clear ALL 12 stores
+      // plus their `_meta` rows (D-11). Supersedes the v2→v3 helper because
+      // the v4 purge covers the same 8 participating stores plus the 4
+      // non-participating ones. Skip on brand-new installs (oldVersion === 0)
+      // — nothing to clear, and the build-action row will fire naturally on
+      // first search.
+      if (oldVersion >= 1 && oldVersion < 4 && request.transaction !== null) {
+        purgeAllStoresV4(request.result, request.transaction);
       }
     });
     // `blocked` fires *while waiting* for other connections to close;
@@ -318,6 +383,9 @@ export const readCache = async (db, type) => {
     promisifyRequest(metaReq),
   ]);
   if (meta === undefined) {
+    // Cold cache — no meta row yet. signature / signatureAlgo are intentionally
+    // absent so background.js#runBuild treats this as "no cached signature" and
+    // always runs a full writeCache on first build.
     return { items, builtAt: null, count: items.length };
   }
   return { items, builtAt: meta.builtAt, count: meta.count };
@@ -337,7 +405,11 @@ export const readMeta = async (db, type) => {
     tx.objectStore(META_STORE).get(type)
   );
   const meta = await promisifyRequest(req);
-  if (meta === undefined) return { builtAt: null, count: 0 };
+  if (meta === undefined) {
+    // Cold cache — signature / signatureAlgo absent; background.js#runBuild
+    // treats this as "no cached signature" and always runs a full writeCache.
+    return { builtAt: null, count: 0 };
+  }
   return { builtAt: meta.builtAt, count: meta.count };
 };
 
@@ -348,7 +420,7 @@ export const readMeta = async (db, type) => {
  * "Atomic" = one read-write transaction:
  *   1. clear the records store,
  *   2. put each new item,
- *   3. write `_meta` with current ISO8601 + count.
+ *   3. write `_meta` with current ISO8601 + count + signature.
  *
  * If the transaction aborts mid-write (browser kill, quota exhaustion,
  * SW termination, or the user calling `tx.abort()`) the records store
@@ -358,9 +430,14 @@ export const readMeta = async (db, type) => {
  * @param {IDBDatabase} db
  * @param {string} type
  * @param {ObjectRecord[]} items
+ * @param {string} signature
+ *   FNV-1a 32-bit hex of `items`, precomputed by the caller
+ *   (background.js#runBuild via `fnv1a32Hex`). Persisted onto the meta
+ *   row so subsequent rebuilds can compare without re-fetching the
+ *   previous cache contents (D-14).
  * @returns {Promise<void>}
  */
-export const writeCache = async (db, type, items) => {
+export const writeCache = async (db, type, items, signature) => {
   const tx = db.transaction([type, META_STORE], "readwrite");
   const recordStore = tx.objectStore(type);
   const metaStore = tx.objectStore(META_STORE);
@@ -371,6 +448,8 @@ export const writeCache = async (db, type, items) => {
     type,
     builtAt: new Date().toISOString(),
     count: items.length,
+    signature,
+    signatureAlgo: SIGNATURE_ALGO,
   };
   metaStore.put(meta);
   await promisifyTransaction(tx);
@@ -401,6 +480,8 @@ export const touchBuiltAt = async (db, type) => {
   if (existing === undefined) {
     return; // nothing to refresh; let the caller's next writeCache create it
   }
+  // `signature` + `signatureAlgo` flow through via spread — touch never
+  // modifies content-derived fields.
   /** @type {CacheMeta} */
   const updated = {
     ...existing,
