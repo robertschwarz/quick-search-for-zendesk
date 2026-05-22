@@ -25,6 +25,14 @@ dialog[data-test-id="zas-dialog"] {
   --zas-row-active-fg: #ffffff;
   --zas-section-fg: #6b7280;
   --zas-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+  --zas-badge-inactive-bg: rgba(0, 0, 0, 0.08);
+  --zas-badge-inactive-fg: #6b7280;
+  /* Phase 10 (v1.1): amber stale-badge tokens. Distinct from --inactive grey
+     (Phase 9) and NOT the destructive red (this is a heuristic prompt, not an
+     error). See .planning/phases/10-cache-freshness-signature/10-UI-SPEC.md →
+     Color → "Why amber, not red". */
+  --zas-badge-stale-bg: rgba(217, 119, 6, 0.14);
+  --zas-badge-stale-fg: #92400e;
 }
 
 dialog[data-test-id="zas-dialog"][data-theme="dark"] {
@@ -36,6 +44,10 @@ dialog[data-test-id="zas-dialog"][data-theme="dark"] {
   --zas-row-active-fg: #ffffff;
   --zas-section-fg: #9ca3af;
   --zas-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  --zas-badge-inactive-bg: rgba(255, 255, 255, 0.08);
+  --zas-badge-inactive-fg: #9ca3af;
+  --zas-badge-stale-bg: rgba(251, 191, 36, 0.18);
+  --zas-badge-stale-fg: #fbbf24;
 }
 
 dialog[data-test-id="zas-dialog"] {
@@ -44,7 +56,7 @@ dialog[data-test-id="zas-dialog"] {
   left: 50%;
   transform: translateX(-50%);
   margin: 0;
-  width: min(600px, calc(100vw - 32px));
+  width: min(650px, calc(100vw - 32px));
   max-height: 60vh;
   padding: 0;
   border: 0;
@@ -169,6 +181,13 @@ dialog[data-test-id="zas-dialog"] .zas-row__label {
   font-weight: 500;
 }
 
+dialog[data-test-id="zas-dialog"] .zas-row__trailing {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 8px;
+}
+
 dialog[data-test-id="zas-dialog"] .zas-row__section {
   opacity: 0.7;
   font-size: 0.875em;
@@ -183,6 +202,55 @@ dialog[data-test-id="zas-dialog"]
   .zas-row__section {
   color: var(--zas-row-active-fg);
   opacity: 0.85;
+}
+
+/* Phase 9 (v1.1): inactive-record badge + include-inactive control-row
+   toggle. See `.planning/phases/09-active-vs-inactive-records/09-UI-SPEC.md`. */
+
+dialog[data-test-id="zas-dialog"] .zas-row__badge--inactive {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--zas-badge-inactive-bg);
+  color: var(--zas-badge-inactive-fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row--active .zas-row__badge--inactive,
+dialog[data-test-id="zas-dialog"] .zas-row[aria-selected="true"] .zas-row__badge--inactive {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+/* Phase 10 (v1.1): stale-cache badge on the .zas-object-meta row.
+   See .planning/phases/10-cache-freshness-signature/10-UI-SPEC.md → Component 1. */
+
+dialog[data-test-id="zas-dialog"] .zas-row__badge--stale {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--zas-badge-stale-bg);
+  color: var(--zas-badge-stale-fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  margin: 0 4px;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row--active .zas-row__badge--stale,
+dialog[data-test-id="zas-dialog"] .zas-row[aria-selected="true"] .zas-row__badge--stale {
+  /* Defensive override: .zas-object-meta is not role="option" today, so this
+     never fires; carried for parity with --inactive and forward-compat. */
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
 }
 
 dialog[data-test-id="zas-dialog"] .zas-empty {
@@ -238,6 +306,75 @@ dialog[data-test-id="zas-dialog"] .zas-row--utility {
   padding: 6px 16px;
   align-items: center;
   border-bottom: 1px solid var(--zas-border);
+}
+
+/* Passive explanatory header rendered above selectable rows by
+   `renderControlHeader`. Not a `role="option"`, so it sits visually
+   apart from the rows it explains. Muted color and tight padding so
+   the row list below remains the focal point. */
+dialog[data-test-id="zas-dialog"] .zas-control-header,
+dialog[data-test-id="zas-dialog"] .zas-control-row {
+  list-style: none;
+  padding: 15px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--zas-section-fg);
+  border-bottom: 1px solid var(--zas-border);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-control-row {
+  border-bottom: none;
+}
+
+/* Phase 9: include-inactive toggle row. Overrides the shared
+   `.zas-control-row` padding (15px) + font-size with the toggle-specific
+   values from UI-SPEC, and re-adds the bottom separator so the toggle
+   sits visually apart from the result rows beneath it. */
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 16px 9px;
+  border-bottom: 1px solid var(--zas-border);
+  cursor: default;
+  user-select: none;
+  background: transparent;
+  color: var(--zas-section-fg);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle:hover {
+  background: var(--zas-row-hover);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle.zas-control-row--toggle-on {
+  background: var(--zas-row-hover);
+  color: var(--zas-fg);
+}
+
+/* Keyboard-highlighted state — accent overrides both OFF and ON. */
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle.zas-row--active,
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle[aria-selected="true"] {
+  background: var(--zas-row-active-bg);
+  color: var(--zas-row-active-fg);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-control-row__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Keep the Alt + I kbds legible against the accent when the toggle row
+   is keyboard-highlighted. */
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle.zas-row--active .zas-kbd,
+dialog[data-test-id="zas-dialog"] .zas-control-row--toggle[aria-selected="true"] .zas-kbd {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
 dialog[data-test-id="zas-dialog"] .zas-build-progress {
@@ -300,7 +437,10 @@ dialog[data-test-id="zas-dialog"] .zas-footer__right {
 dialog[data-test-id="zas-dialog"] .zas-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  /* v1.1: cogwheel sits at the start, hint group at the end.
+     Older layouts used `flex-end`; now we let the cog claim the
+     left and the hints stay pinned to the right. */
+  justify-content: space-between;
   gap: 16px;
   height: 36px;
   padding: 0 12px;
@@ -309,6 +449,86 @@ dialog[data-test-id="zas-dialog"] .zas-footer {
   color: var(--zas-section-fg);
   user-select: none;
   flex: 0 0 auto;
+}
+
+/* Cogwheel button + popover (v1.1 — control-prefix discovery).
+   Wrapper is `position: relative` so the popover can anchor above
+   the button without escaping the dialog's overflow clip. */
+dialog[data-test-id="zas-dialog"] .zas-footer__cog-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog {
+  /* The Options button visually mirrors the keyboard-hint chip groups
+     on the right — kbd caps + label — and is itself a clickable hint
+     chip. A 28px height + 4px/8px padding gives a comfortably-clickable
+     hit area without overpowering the footer. */
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--zas-section-fg);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog:hover,
+dialog[data-test-id="zas-dialog"] .zas-footer__cog:focus-visible {
+  color: var(--zas-fg);
+  background: var(--zas-row-hover);
+  outline: none;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog[aria-expanded="true"] {
+  color: var(--zas-fg);
+  background: var(--zas-row-hover);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog-menu {
+  position: absolute;
+  /* Anchor above the cog button. The footer sits at the dialog bottom,
+     so the menu opens upward; `bottom: calc(100% + 6px)` clears the
+     button by 6px. */
+  bottom: calc(100% + 6px);
+  left: 0;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  min-width: 8rem;
+  background: var(--zas-bg);
+  border: 1px solid var(--zas-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+  z-index: 1;
+  /* Match the row font-size so menu items read like list items, not
+     like the smaller footer-hint text. */
+  font-size: 13px;
+  color: var(--zas-fg);
+}
+
+dialog[data-test-id="zas-dialog"][data-theme="dark"] .zas-footer__cog-menu {
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog-item {
+  display: block;
+  padding: 6px 12px;
+  cursor: pointer;
+  /* Inherit color; rely on hover/focus to brighten. */
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog-item:hover,
+dialog[data-test-id="zas-dialog"] .zas-footer__cog-item:focus-visible {
+  background: var(--zas-row-hover);
+  outline: none;
 }
 
 dialog[data-test-id="zas-dialog"] .zas-hint {

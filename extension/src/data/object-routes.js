@@ -31,15 +31,26 @@
  * `https://<tenantHost>` at fetch time, the iframe prepends
  * `<protocol>://<host>` at navigation time. No protocol/host hardcoded
  * here; same-shape templates work for any tenant.
+ *
+ * Phase 9 (v1.1) introduced per-route opt-in for the `active` field:
+ * participating routes (D-01) emit `{id, name, active}` so the spotlight
+ * can render the inactive treatment locally; non-participating routes
+ * (groups, sla_policies, custom_roles, dynamic_content) emit the bare
+ * `{id, name}` shape unchanged. The `active?:` optionality on
+ * `ObjectRecord` keeps the two row shapes type-compatible.
  */
 
 /**
- * Minimal cached shape. Two keys, by design — `cache-db.js` enforces
- * the same shape via its `ObjectRecord` typedef.
+ * Minimal cached shape. Two-or-three keys, by design — `cache-db.js`
+ * enforces the same shape via its `ObjectRecord` typedef. The optional
+ * `active` field (Phase 9, D-04) is only emitted by participating route
+ * normalizers (D-01); non-participating routes return `{id, name}` with
+ * no `active` key.
  *
  * @typedef {Object} ObjectRecord
  * @property {number} id
  * @property {string} name
+ * @property {boolean} [active]
  */
 
 /**
@@ -75,8 +86,9 @@
  *   (page-side `content.js`) prepends protocol + host.
  * @property {(raw: unknown) => ObjectRecord | null} normalize
  *   Validates one raw record from the list response and returns the
- *   minimal `{id, name}` row. Returns `null` if the shape is wrong;
- *   the fetcher silently drops those.
+ *   minimal `{id, name}` row (participating routes also append
+ *   `active: boolean`, fail-closed per D-03). Returns `null` if the
+ *   shape is wrong; the fetcher silently drops those.
  */
 
 /**
@@ -112,6 +124,62 @@ const normalizeNamed = (v) => {
   if (typeof o.id !== "number") return null;
   if (typeof o.name !== "string") return null;
   return { id: o.id, name: o.name };
+};
+
+/**
+ * Extract the boolean `active` flag from a raw record, fail-closed per
+ * D-03. Returns `true` for any non-strict-boolean — including missing,
+ * `null`, `undefined`, stringy `"true"` / `"false"`, or numeric `0` / `1`.
+ *
+ * Rationale: a Zendesk API shape regression that drops `active` (or
+ * starts emitting a stringly-typed value) should leave the row usable
+ * for navigation instead of silently hiding it behind the inactive
+ * treatment. The user can still jump to the record from the spotlight
+ * even if the cached state is mildly stale.
+ *
+ * Only meaningful for routes that opt into the participating set (D-01);
+ * non-participating normalizers don't call this helper.
+ *
+ * @param {{ active?: unknown }} o
+ * @returns {boolean}
+ */
+const pickActive = (o) => {
+  if (o.active === true) return true;
+  if (o.active === false) return false;
+  return true;
+};
+
+/**
+ * Same shape rules as `normalizeTitled`, plus an `active: boolean` field
+ * extracted via `pickActive`. Used by participating routes whose
+ * human-facing name lives in `title` (triggers, automations, macros,
+ * views, ticket/user/org fields).
+ *
+ * @param {unknown} v
+ * @returns {ObjectRecord | null}
+ */
+const normalizeTitledActive = (v) => {
+  if (v === null || typeof v !== "object") return null;
+  const o = /** @type {{ id?: unknown, title?: unknown, active?: unknown }} */ (v);
+  if (typeof o.id !== "number") return null;
+  if (typeof o.title !== "string") return null;
+  return { id: o.id, name: o.title, active: pickActive(o) };
+};
+
+/**
+ * Same shape rules as `normalizeNamed`, plus an `active: boolean` field
+ * extracted via `pickActive`. Used by participating routes whose name
+ * already lives in `name` (ticket forms).
+ *
+ * @param {unknown} v
+ * @returns {ObjectRecord | null}
+ */
+const normalizeNamedActive = (v) => {
+  if (v === null || typeof v !== "object") return null;
+  const o = /** @type {{ id?: unknown, name?: unknown, active?: unknown }} */ (v);
+  if (typeof o.id !== "number") return null;
+  if (typeof o.name !== "string") return null;
+  return { id: o.id, name: o.name, active: pickActive(o) };
 };
 
 /**
@@ -166,7 +234,7 @@ export const ROUTES = Object.freeze({
     fetchUrl: cursorPaginated("/api/v2/triggers.json"),
     countUrl: "/api/v2/triggers.json?per_page=1",
     deepLink: (id) => "/admin/objects-rules/rules/triggers/" + String(id),
-    normalize: normalizeTitled,
+    normalize: normalizeTitledActive,
   },
   automation: {
     prefix: "automation",
@@ -176,7 +244,7 @@ export const ROUTES = Object.freeze({
     fetchUrl: cursorPaginated("/api/v2/automations.json"),
     countUrl: "/api/v2/automations.json?per_page=1",
     deepLink: (id) => "/admin/objects-rules/rules/automations/" + String(id),
-    normalize: normalizeTitled,
+    normalize: normalizeTitledActive,
   },
   macro: {
     prefix: "macro",
@@ -187,7 +255,7 @@ export const ROUTES = Object.freeze({
     countUrl: "/api/v2/macros.json?per_page=1",
     deepLink: (id) =>
       "/admin/workspaces/agent-workspace/macros/" + String(id),
-    normalize: normalizeTitled,
+    normalize: normalizeTitledActive,
   },
   view: {
     // Filter to shared views — personal views aren't reachable by
@@ -201,7 +269,7 @@ export const ROUTES = Object.freeze({
     countUrl: "/api/v2/views.json?access=shared&per_page=1",
     deepLink: (id) =>
       "/admin/workspaces/agent-workspace/views/" + String(id),
-    normalize: normalizeTitled,
+    normalize: normalizeTitledActive,
   },
   group: {
     prefix: "group",
@@ -240,7 +308,7 @@ export const ROUTES = Object.freeze({
     countUrl: null,
     deepLink: (id) =>
       "/admin/objects-rules/tickets/ticket-forms/edit/" + String(id),
-    normalize: normalizeNamed,
+    normalize: normalizeNamedActive,
   },
   ticket_field: {
     prefix: "ticket_field",
@@ -251,7 +319,7 @@ export const ROUTES = Object.freeze({
     countUrl: null,
     deepLink: (id) =>
       "/admin/objects-rules/tickets/ticket-fields/" + String(id),
-    normalize: normalizeTitled,
+    normalize: normalizeTitledActive,
   },
   user_field: {
     prefix: "user_field",
@@ -262,7 +330,7 @@ export const ROUTES = Object.freeze({
     countUrl: null,
     deepLink: (id) =>
       "/admin/people/configuration/user_fields/" + String(id),
-    normalize: normalizeTitled,
+    normalize: normalizeTitledActive,
   },
   organization_field: {
     prefix: "organization_field",
@@ -273,7 +341,7 @@ export const ROUTES = Object.freeze({
     countUrl: null,
     deepLink: (id) =>
       "/admin/people/configuration/organization_fields/" + String(id),
-    normalize: normalizeTitled,
+    normalize: normalizeTitledActive,
   },
   custom_role: {
     prefix: "custom_role",

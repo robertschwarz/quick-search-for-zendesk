@@ -1,21 +1,45 @@
+---
+gsd_state_version: 1.0
+milestone: v1.1
+milestone_name: release packaging — version bump, CHANGELOG, store-listings refresh
+status: "v1.1 milestone shipped — PR #14 open for review"
+last_updated: "2026-05-22T13:05:30.228Z"
+last_activity: 2026-05-22 -- Phase 11 marked complete
+progress:
+  total_phases: 4
+  completed_phases: 4
+  total_plans: 21
+  completed_plans: 21
+  percent: 100
+---
+
 # Project State
 
 **Project:** Zendesk Admin Shortcuts
-**Active milestone:** none — between milestones (v3 closed 2026-05-06)
-**Status:** v3 — Object Search shipped. v1.0.0 public release live on Chrome Web Store and Firefox AMO (2026-05-21).
+**Active milestone:** v1.1 — Cache & search fixes
+**Status:** v1.1 milestone shipped — PR #14 open for review
 
 ## Current Position
 
-- **Last shipped:** v3 — Object Search, 2026-05-06. See `.planning/MILESTONES.md` for the full entry. Manifest at 1.0.0 → live on [Chrome Web Store](https://chromewebstore.google.com/detail/zendesk-admin-shortcuts/lamldmgmhblppcmfdocolflkljheplea) and [Firefox AMO](https://addons.mozilla.org/en-US/firefox/addon/zendesk-admin-shortcuts/) as of 2026-05-21.
-- **Next action:** `/gsd-new-milestone` to start the next cycle.
+Phase: 11 — COMPLETE
+Plan: 1 of 6
+Status: Phase 11 complete
+Last activity: 2026-05-22 -- Phase 11 marked complete
+
+**Next step:** `/gsd-plan-phase 11` → `/gsd-execute-phase 11`.
 
 ### Quick Tasks Completed
 
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 260521-ukl | README: lift Install to top; Firefox listed | 2026-05-21 | 2f4fc2c | [260521-ukl-readme-install-top](./quick/260521-ukl-readme-install-top/) |
+| 260522-i7j | Footer cogwheel popover + stale badge on Rebuild-all row | 2026-05-22 | 70fc3a8 | [260522-i7j-footer-cogwheel-stale-on-rebuild-all](./quick/260522-i7j-footer-cogwheel-stale-on-rebuild-all/) |
+| 260522-ilm | Options button rework (kbd shortcut, hit area, modal-close fix) | 2026-05-22 | 708b2fc | [260522-ilm-options-button-rework](./quick/260522-ilm-options-button-rework/) |
+| 260522-irs | stale: tier picker mirroring rpm: (discrete 1, 3, 5, 7 day options) | 2026-05-22 | d5a7318 | [260522-irs-stale-tier-picker](./quick/260522-irs-stale-tier-picker/) |
+| 260522-j1r | Picker-only settings (no typed auto-save) + footer "Select" hint | 2026-05-22 | b0870f5 | [260522-j1r-picker-only-settings](./quick/260522-j1r-picker-only-settings/) |
+| 260522-j5x | stale: static-mode discovery row + settings-pattern memory | 2026-05-22 | 1d0ec80 | [260522-j5x-stale-discovery-row](./quick/260522-j5x-stale-discovery-row/) |
 
-Last activity: 2026-05-21 - Completed quick task 260521-ukl: README install-top + Firefox listed
+Last activity: 2026-05-22 — Phase 10 complete; v1.1 milestone wrapped
 
 ## Milestone History
 
@@ -34,5 +58,6 @@ Last activity: 2026-05-21 - Completed quick task 260521-ukl: README install-top 
   - **Modal:** extension-origin iframe (`chrome-extension://<id>/spotlight.html`); page DOM is touched only by a single `<iframe>` element.
   - **Search corpora:** static admin-page index (bundled JSON) for bare queries; per-tenant IndexedDB cache for object queries (`trigger:foo`, etc.). 12 object types supported.
   - **SW ↔ iframe channel:** `runtime.connect` ports for build event streams; `runtime.sendMessage` for one-shot status reads.
-  - **Rate limit:** hardcoded 30% of 700 rpm (~286ms between requests). `X-Rate-Limit-Remaining` read opportunistically.
+  - **Rate limit:** tier-aware (Phase 8 / v1.1) — per-tenant rpm tier picked via `rpm:N` spotlight prefix; default 200rpm × 80%; share curve {200:80%, 400:60%, 700:40%, 2500:30%}; second 429 throws an Error with a copy-pasteable next-lower `rpm:N` hint.
 - Public release repo: separate, single init commit; no per-tag history mirrored from this dev repo.
+- v1.1 numbering: continues from v3.0 (ended at Phase 7). v1.1 = Phases 8–10. No reset.

@@ -18,6 +18,11 @@
  * with a key the input legitimately needs (so don't bind plain Tab or
  * Backspace), and call `ctx.event.preventDefault()` if the action would
  * otherwise also produce a side-effect in the input.
+ *
+ * Phase 9 adds `i` for the Alt+I include-inactive toggle. The handler MUST
+ * guard on `event.altKey` because the dispatch key is the bare letter —
+ * without the guard, every literal `i` typed in the input would flip the
+ * toggle. The guard is the critical line; do not omit it.
  */
 
 /** @typedef {import("../data/index-loader.js").IndexEntry} IndexEntry */
@@ -43,6 +48,19 @@
  * @property {() => boolean} acceptSuggestion
  *   Accept the current ghost-prefix suggestion if one is active.
  *   Returns true when a suggestion was applied, false otherwise.
+ * @property {() => boolean} isToggleRowVisible
+ *   Phase 9: whether the include-inactive toggle row is currently
+ *   rendered. Read by the Alt+I handler to apply D-13's symmetric-
+ *   suppression rule — Alt+I fires only when the toggle row is
+ *   visible, so the kbd hint on the row stays the single
+ *   discoverability surface.
+ * @property {() => void} toggleIncludeInactive
+ *   Phase 9: flip the include-inactive flag for the current session
+ *   and re-render. Called by the Alt+I handler.
+ * @property {() => void} toggleCogMenu
+ *   v1.1: open / close the footer Options popover. Called by the
+ *   Ctrl/Cmd+`,` handler so the keyboard shortcut and the on-screen
+ *   button share a single implementation in the spotlight controller.
  */
 
 /**
@@ -103,5 +121,55 @@ export const keyHandlers = {
   Tab: (ctx) => {
     if (ctx.event.shiftKey) return;
     if (ctx.acceptSuggestion()) ctx.event.preventDefault();
+  },
+
+  /**
+   * Flip the include-inactive toggle. Per D-13 + UI-SPEC's
+   * "Alt+I ↔ toggle-row coupling" rule (symmetric suppression):
+   * fires iff the toggle row is currently rendered. When the toggle
+   * row is hidden (static mode, non-participating prefix, control
+   * prefix, build-in-progress, or `inactiveCount === 0`), this
+   * handler is a no-op and the keystroke falls through to the input
+   * (which itself doesn't insert printable characters for Alt+I in
+   * any mainstream browser, so the user sees nothing happen).
+   *
+   * Bound to lowercase "i" because `KeyboardEvent.key` for the I key
+   * is `"i"` when only Alt is held (`"I"` for Shift+Alt+I). The
+   * modifier guards reject every chord except pure Alt+I so
+   * Ctrl+Alt+I (AltGr on some keyboard layouts), Shift+Alt+I, and the
+   * Meta variants don't accidentally trip the toggle.
+   *
+   * The first-line altKey guard below is the critical line: the
+   * dispatch table keys on the bare letter, so without it every
+   * literal `i` typed in the search box would silently flip the
+   * toggle. Do not remove the guard.
+   */
+  i: (ctx) => {
+    if (!ctx.event.altKey) return;
+    if (ctx.event.ctrlKey || ctx.event.metaKey || ctx.event.shiftKey) return;
+    if (!ctx.isToggleRowVisible()) return;
+    ctx.event.preventDefault();
+    ctx.toggleIncludeInactive();
+  },
+
+  /**
+   * Toggle the footer Options popover. Bound to Ctrl+, on Win/Linux
+   * and Cmd+, on Mac — the on-screen Options button surfaces the
+   * matching glyph in its kbd chip group.
+   *
+   * Modifier guard requires exactly one of Ctrl or Cmd (not both, not
+   * Alt, not Shift) so the binding does not collide with browser-level
+   * combos. On Mac, Cmd+, normally opens the browser's preferences;
+   * `preventDefault` suppresses that default within the iframe-hosted
+   * spotlight. The browser may still intercept Cmd+, in some Chromium
+   * builds before the event reaches us — if that becomes a practical
+   * problem we can rebind to a non-reserved chord, but the consensus
+   * convention is worth preserving here.
+   */
+  ",": (ctx) => {
+    if (ctx.event.altKey || ctx.event.shiftKey) return;
+    if (ctx.event.ctrlKey === ctx.event.metaKey) return; // require exactly one
+    ctx.event.preventDefault();
+    ctx.toggleCogMenu();
   },
 };

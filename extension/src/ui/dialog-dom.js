@@ -151,11 +151,16 @@ const buildKbd = (text, extraClass) => {
  * Build one hint group: `[kbd][kbd?]…  label`. Used three times in the
  * footer (navigate, open, new tab).
  *
+ * Returns the root span AND the label span so callers that need to
+ * mutate the label text at runtime (e.g. the "Open Link" → "Select"
+ * swap when the keyboard-active row is a settings picker) can hold a
+ * direct ref instead of querying for it.
+ *
  * @param {ReadonlyArray<HTMLElement>} keys
  *   Pre-built `<kbd>` elements rendered left-to-right.
  * @param {string} label
  *   Caption shown after the keys, e.g. "Open Link".
- * @returns {HTMLSpanElement}
+ * @returns {{ root: HTMLSpanElement, label: HTMLSpanElement }}
  */
 const buildHint = (keys, label) => {
   const span = document.createElement("span");
@@ -165,26 +170,79 @@ const buildHint = (keys, label) => {
   text.className = "zas-hint__label";
   text.textContent = label;
   span.appendChild(text);
-  return span;
+  return { root: span, label: text };
 };
 
 
 
 /**
+ * Build the Options button + popover menu on the footer's left side.
+ *
+ * Visually the button mirrors the right-side keyboard-hint chips (kbd
+ * caps + label) — `[Ctrl][,] Options` (or `[⌘][,] Options` on Mac) —
+ * so the keyboard shortcut is discoverable next to the affordance that
+ * triggers it. Tradeoff vs. the tiny ⚙ icon we shipped first: bigger
+ * hit area, clearer intent, and the binding is documented inline rather
+ * than hidden behind a tooltip.
+ *
+ * The menu itself is built empty here — `spotlight.js` populates the
+ * items from the `controlPrefixNames` registry on dialog mount, so the
+ * footer stays in sync as new prefixes are added without dialog-dom
+ * needing to know about the data layer.
+ *
+ * ARIA: `aria-haspopup="menu"` + `aria-expanded` on the button, plus
+ * `role="menu"` / `role="menuitem"` on the popover. The popover is
+ * `hidden` by default; the controller toggles `hidden` and flips
+ * `aria-expanded` together on open/close.
+ *
+ * @returns {{ wrap: HTMLSpanElement, button: HTMLButtonElement, menu: HTMLUListElement }}
+ */
+const buildFooterCog = () => {
+  const wrap = document.createElement("span");
+  wrap.className = "zas-footer__cog-wrap";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "zas-footer__cog";
+  button.setAttribute("aria-haspopup", "menu");
+  button.setAttribute("aria-expanded", "false");
+  button.setAttribute("aria-label", "Options");
+  // Build the kbd chip group inline: `[mod][,]` + " Options" label.
+  // Mirrors `buildHint(...)` structurally so the visual treatment lands
+  // identical to the right-side keyboard hints — the button is a hint
+  // chip that also happens to be clickable.
+  const modGlyph = isMacPlatform() ? "⌘" : "Ctrl";
+  button.appendChild(buildKbd(modGlyph, "zas-kbd--mod"));
+  button.appendChild(buildKbd(","));
+  const label = document.createElement("span");
+  label.className = "zas-hint__label";
+  label.textContent = "Options";
+  button.appendChild(label);
+  const menu = document.createElement("ul");
+  menu.className = "zas-footer__cog-menu";
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+  wrap.appendChild(button);
+  wrap.appendChild(menu);
+  return { wrap, button, menu };
+};
+
+/**
  * Build the footer hint bar shown along the bottom of the dialog.
  *
  * Layout:
- *   left  — prefix discovery hint (visible only in static mode).
+ *   left  — settings cogwheel (⚙) opening a control-prefix popover.
  *   right — keyboard hints: Navigate, Open Link, New Tab.
  *
  * The modifier glyph adapts to platform (⌘ on Mac, "Ctrl" otherwise)
  * so the hint always matches what the user would actually press.
  *
- * @returns {HTMLElement}
+ * @returns {{ footer: HTMLElement, cogButton: HTMLButtonElement, cogMenu: HTMLUListElement, openHintLabel: HTMLSpanElement }}
  */
 const buildFooter = () => {
   const footer = document.createElement("footer");
   footer.className = "zas-footer";
+
+  const cog = buildFooterCog();
 
   const right = document.createElement("span");
   right.className = "zas-footer__right";
@@ -202,11 +260,17 @@ const buildFooter = () => {
     "New Tab",
   );
 
-  right.appendChild(navHint);
-  right.appendChild(openHint);
-  right.appendChild(newTabHint);
+  right.appendChild(navHint.root);
+  right.appendChild(openHint.root);
+  right.appendChild(newTabHint.root);
+  footer.appendChild(cog.wrap);
   footer.appendChild(right);
-  return footer;
+  return {
+    footer,
+    cogButton: cog.button,
+    cogMenu: cog.menu,
+    openHintLabel: openHint.label,
+  };
 };
 
 /**
@@ -223,11 +287,19 @@ const buildFooter = () => {
  *   listbox: HTMLUListElement,
  *   ghostFiller: HTMLSpanElement,
  *   ghostSuffix: HTMLSpanElement,
+ *   cogButton: HTMLButtonElement,
+ *   cogMenu: HTMLUListElement,
+ *   openHintLabel: HTMLSpanElement,
  * }}
  *   Same-named refs the controller stores in its closure. The two
  *   ghost spans are exposed so the controller can update the
  *   suggestion text on every refilter; the wrapping ghost element
- *   itself is presentational and not returned.
+ *   itself is presentational and not returned. The cog button + menu
+ *   are exposed so the controller can populate the menu items from
+ *   `controlPrefixNames` and wire toggle/select/escape behavior.
+ *   `openHintLabel` is the label span of the "⏎ Open Link" hint so
+ *   the controller can swap it to "Select" when the keyboard-active
+ *   row is a settings picker.
  */
 export const buildDialogElements = () => {
   const dialog = buildDialog();
@@ -235,7 +307,7 @@ export const buildDialogElements = () => {
   const { ghost, filler, suffix } = buildGhost();
   const inputWrap = buildInputWrap(input, ghost);
   const listbox = buildListbox();
-  const footer = buildFooter();
+  const { footer, cogButton, cogMenu, openHintLabel } = buildFooter();
   dialog.appendChild(inputWrap);
   dialog.appendChild(listbox);
   dialog.appendChild(footer);
@@ -245,5 +317,8 @@ export const buildDialogElements = () => {
     listbox,
     ghostFiller: filler,
     ghostSuffix: suffix,
+    cogButton,
+    cogMenu,
+    openHintLabel,
   };
 };

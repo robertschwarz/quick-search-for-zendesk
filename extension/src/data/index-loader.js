@@ -39,12 +39,22 @@
  *   "build all caches" entrypoint). Selecting such a row invokes the
  *   callback; no navigation, no autofill, dialog stays open. Mutually
  *   exclusive with `prefix` in practice.
- * @property {"utility"} [kind]
- *   Optional row-style marker. `"utility"` renders as a subtle
- *   single-line row (no card border, smaller font) instead of the
- *   default `.zas-row--action` card styling. Used by the build-all
+ * @property {"utility" | "plain"} [kind]
+ *   Optional row-style marker.
+ *   - `"plain"` → opt out of the `.zas-row--action` card styling even
+ *     though the row has `onActivate`. Renders identical to a normal
+ *     navigation row. Used by the `rpm:` tier picker, where each row
+ *     is a one-tap preference set rather than a heavy action prompt.
+ *   - `"utility"` → subtle single-line row (no card border, smaller
+ *     font); used by the build-all
  *   row, which is omnipresent in static mode and shouldn't visually
  *   compete with admin-page search results.
+ * @property {boolean} [isStale]
+ *   Optional staleness marker (v1.1 Phase 10 follow-up). When `true`,
+ *   `buildRow` renders the amber `Stale` badge in the row's trailing
+ *   wrapper — currently consumed by the build-all utility row so a
+ *   stale aggregate cache is visible in static mode just like the
+ *   per-object-type meta row gets badged in object mode.
  */
 
 /**

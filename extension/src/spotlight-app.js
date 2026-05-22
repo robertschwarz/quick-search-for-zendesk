@@ -312,6 +312,17 @@ const spotlight = createSpotlight({
          already done or has been GC'd along with the prior port */
     }
   },
+  /**
+   * Expose the active tenant hostname to the spotlight controller so
+   * the `rpm:` control prefix can read/write per-tenant tier prefs.
+   * Returned as a callback (rather than captured statically at
+   * `createSpotlight` time) because `currentTenantHost` updates on
+   * every `zas-show` message — a single tab can navigate between
+   * `*.zendesk.com` subdomains while the iframe stays mounted.
+   *
+   * @returns {string | null}
+   */
+  tenantHost: () => currentTenantHost,
 });
 
 /**

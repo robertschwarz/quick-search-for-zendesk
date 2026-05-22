@@ -5,7 +5,7 @@ Releases are automated. Every merge into `main` triggers `.github/workflows/rele
 ## How to cut a release
 
 1. Open a PR.
-2. In that PR (or a separate one before it), bump `extension/manifest.json`'s `"version"` field to the new release version (e.g. `1.0.0` → `1.0.1`). Use semver.
+2. In that PR (or a separate one before it), bump `extension/manifest.json`'s `"version"` field to the new release version (e.g. `1.1.0` → `1.1.1`). Use semver.
 3. Write the **PR body** as if it were the release notes — this exact text becomes the GitHub Release body. User-facing tone, what changed and why, no internal jargon.
 4. Merge the PR into `main`.
 5. The workflow:
