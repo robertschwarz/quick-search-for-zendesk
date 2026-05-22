@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Cache & search fixes
 status: executing
-last_updated: "2026-05-22T00:00:00Z"
-last_activity: 2026-05-22 -- Phase 8 UAT passed; cleared to start Phase 9 (Active vs. inactive records)
+last_updated: "2026-05-22T08:14:01.621Z"
+last_activity: "2026-05-22 -- UAT iteration: row-per-tier picker, normal-row CSS, reactive current marker, rationale header, per-plan doc link (commits d45d8dc..162b8df)"
 progress:
   total_phases: 3
   completed_phases: 1
