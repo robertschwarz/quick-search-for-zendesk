@@ -246,7 +246,7 @@ Each state below must render cleanly in BOTH light + dark themes. Listed for exe
 | Spotlight input | Type prefix query | Existing behavior — filter cached records. Phase 9 layer: filter by `active === true` unless toggle is ON. |
 | Toggle row | Click | Flip include-inactive flag for the current session; re-render listbox |
 | Toggle row | Enter (when keyboard-highlighted) | Same as click |
-| Spotlight input or any row | `Alt+I` keydown | Flip the include-inactive flag (only when in a prefix-search context with a known route; ignored otherwise so it doesn't fire on static admin index searches) |
+| Spotlight input or any row | `Alt+I` keydown | Flip the include-inactive flag for the current session, iff the toggle row is currently rendered (see "Alt+I ↔ toggle-row coupling" below). No-op otherwise. |
 | Spotlight | Close (Esc, blur, or backdrop click) | Reset toggle to OFF (default-secure) |
 | Spotlight | Re-open | Toggle starts OFF — never persisted across opens |
 | Schema bump (STATE-04) | First prefix-search after extension update | Existing build-action row rendering takes over (cache invalid → "Build trigger cache" row appears); no Phase-9-specific UI |
@@ -256,6 +256,19 @@ Each state below must render cleanly in BOTH light + dark themes. Listed for exe
 **Why not just `Alt+I` and skip the visible row:** Visible row covers WCAG keyboard discoverability (`Alt+I` is invisible to a first-time user). Visible row also gives screen-reader users a `role="option" + aria-pressed` surface they can find via arrow keys.
 
 **Why not just visible row and skip `Alt+I`:** Forces arrow-key navigation up past N result rows to reach the toggle — slow for repeat use.
+
+**Alt+I ↔ toggle-row coupling (symmetric suppression):**
+
+`Alt+I` fires the toggle iff the toggle row is currently rendered.
+Symmetric suppression — the shortcut and the visible affordance always
+appear together, so the kbd hint on the toggle row stays the
+discoverability surface.
+
+When the toggle row is hidden (static-mode search, non-participating
+prefix, control prefix, build-in-progress, or `inactiveCount === 0`),
+`Alt+I` is a no-op and passes through to the input. Decoupling these
+two — for example, letting `Alt+I` fire while the toggle row is hidden
+— is a contract violation, not a feature.
 
 ---
 
