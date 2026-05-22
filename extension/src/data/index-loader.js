@@ -49,6 +49,12 @@
  *     font); used by the build-all
  *   row, which is omnipresent in static mode and shouldn't visually
  *   compete with admin-page search results.
+ * @property {boolean} [isStale]
+ *   Optional staleness marker (v1.1 Phase 10 follow-up). When `true`,
+ *   `buildRow` renders the amber `Stale` badge in the row's trailing
+ *   wrapper — currently consumed by the build-all utility row so a
+ *   stale aggregate cache is visible in static mode just like the
+ *   per-object-type meta row gets badged in object mode.
  */
 
 /**

@@ -524,6 +524,12 @@ export const createSpotlight = (opts) => {
       section: hasAnyCache ? formatLastBuilt(recent) : idleSection,
       onActivate: buildAllEntry.onActivate,
       kind: /** @type {"utility"} */ ("utility"),
+      // v1.1 Phase 10 follow-up: when the most-recent meta row is older
+      // than `currentStaleDays`, surface the amber `Stale` badge on the
+      // build-all row so static-mode users see a refresh prompt without
+      // having to type a prefix. `computeIsStale(null)` returns false so
+      // cold caches stay un-badged.
+      isStale: computeIsStale(recent),
     };
   };
 

@@ -165,6 +165,13 @@ export const buildRow = (entry, index, isActive, onSelect, inactive = false) => 
   const trailing = document.createElement("span");
   trailing.className = "zas-row__trailing";
   if (inactive === true) trailing.appendChild(badgeSpan());
+  // v1.1 Phase 10 follow-up: utility rows (currently only the build-all
+  // row) can opt into the stale badge via `entry.isStale`. Object-mode
+  // meta rows render the same badge via `renderObjectMeta`; the badge
+  // logic is intentionally duplicated rather than centralised because
+  // the two surfaces differ in DOM containment (row trailing vs. meta
+  // row internals).
+  if (entry.isStale === true) trailing.appendChild(staleBadgeSpan());
   trailing.appendChild(span("zas-row__section", entry.section));
   row.appendChild(trailing);
   row.addEventListener("mousedown", (e) => {
