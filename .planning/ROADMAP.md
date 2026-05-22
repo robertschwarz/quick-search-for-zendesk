@@ -31,7 +31,7 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 |---|---|---|---|---|
 | 8 | Safe rate-limit default | Tier-aware pacing replaces the hardcoded 700rpm baseline; user picks tier via `rpm:N` spotlight prefix; second-429 throw suggests next-lower tier | RATE-01, RATE-02 | 3 |
 | 9 | Active vs. inactive records | Search defaults to active records; user can opt in to inactive ones in-spotlight, with clear visual distinction | STATE-01, STATE-02, STATE-03, STATE-04 | 4 |
-| 10 | Cache freshness signature | Cache freshness check detects renames and equal-count churn; user sees a stale-cache signal in the spotlight | DIFF-01, DIFF-02, DIFF-03 | 3 |
+| 10 | Cache freshness signature | 2/6 | In Progress|  |
 
 ## Coverage
 
@@ -86,8 +86,8 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
   2. A user who deletes one record and creates another between checks (so the count is unchanged) sees a stale-cache signal for that object type — the freshness check is not fooled by count parity.
   3. A user with a stale cache sees an unmistakable signal in the spotlight (badge, label, or row state) that tells them a rebuild is available, before they have to scroll the full result list.
 **Plans**: 6 plans
-- [ ] 10-01-PLAN.md — Signature module + DB v3→v4 destructive purge + writeCache persists signature
-- [ ] 10-02-PLAN.md — stale-pref.js per-tenant TTL store + CONTROL_PREFIXES.stale dispatch
+- [x] 10-01-PLAN.md — Signature module + DB v3→v4 destructive purge + writeCache persists signature
+- [x] 10-02-PLAN.md — stale-pref.js per-tenant TTL store + CONTROL_PREFIXES.stale dispatch
 - [ ] 10-03-PLAN.md — runBuild rewrite: signature-based skip; count probe for progress only
 - [ ] 10-04-PLAN.md — Spotlight stale: control prefix wiring + currentStaleDays cache
 - [ ] 10-05-PLAN.md — Stale badge CSS + listbox renderObjectMeta + isStale wiring
