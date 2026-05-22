@@ -8,6 +8,7 @@ import {
   writeCache,
   touchBuiltAt,
 } from "./src/data/cache-db.js";
+import { fnv1a32Hex, SIGNATURE_ALGO } from "./src/data/signature.js";
 import { findRoute, ROUTES } from "./src/data/object-routes.js";
 import { fetchAllPages, probeCount } from "./src/data/object-fetch.js";
 
@@ -26,14 +27,20 @@ import { fetchAllPages, probeCount } from "./src/data/object-fetch.js";
  *      `chrome.runtime.sendMessage` directly), drive the build flow:
  *
  *        a. Resolve the route from `routePrefix`. Unknown → error event.
- *        b. Optional precheck: hit `route.countUrl`. If the live count
- *           equals the cached count, bump `builtAt` and emit
- *           `zas-cache-done` with `skipped: true`. Stop.
- *        c. Otherwise walk pagination via `object-fetch.js`, throttled
- *           via `rate-limit.js`, with abort wired to a per-prefix
- *           `AbortController`. Emit `zas-cache-progress` after each page.
- *        d. On completion, atomic `writeCache` and emit `zas-cache-done`
- *           with `skipped: false`.
+ *        b. Probe `route.countUrl` (when present) to seed the progress
+ *           denominator. The probe result is NOT used as a skip gate
+ *           (replaced in v1.1 Phase 10 per 10-CONTEXT.md D-13; v1.0 used
+ *           a count-only precheck that missed renames and equal-count churn
+ *           — issue #7. v1.1 Phase 10 replaces it with the signature
+ *           compare per 10-CONTEXT.md D-13.)
+ *        c. Always `fetchAllPages` and stream `zas-cache-progress` events
+ *           per page.
+ *        d. Compute `fnv1a32Hex` over the fetched items. If the live
+ *           signature matches the cached `signature` AND `signatureAlgo`,
+ *           call `touchBuiltAt` and emit `zas-cache-done` with
+ *           `skipped: true`. Otherwise call
+ *           `writeCache(db, type, items, signature)` and emit
+ *           `skipped: false`.
  *
  *      Cancellation: a `zas-cache-cancel` message aborts the controller
  *      for that prefix. The fetch loop sees `signal.aborted` between
@@ -242,12 +249,14 @@ const readCacheState = async (tenantHost, routePrefix) => {
  *
  *   1. Resolve route. Unknown prefix → emit error and stop.
  *   2. Open IDB.
- *   3. If existing cache has records and route has a count endpoint,
- *      probe it: matching count → bump `builtAt`, emit `done(skipped:
- *      true)`, stop. Mismatch → continue with the live count as the
- *      progress denominator. (Cold builds skip the probe entirely.)
+ *   3. Probe `route.countUrl` (when present) for the progress
+ *      denominator only (D-15). Always attempted for routes that have a
+ *      count endpoint — cold builds now benefit too ("120 / 487" vs
+ *      bare "120"). Probe failure falls back to null denominator.
  *   4. Walk pagination with abort + throttle. Emit `progress` per page.
- *   5. Atomic `writeCache`. Emit `done(skipped: false)`.
+ *   5. Compute `fnv1a32Hex` over the fetched items. Match → `touchBuiltAt`
+ *      + emit `done(skipped:true)`. Mismatch → `writeCache(db, type,
+ *      items, signature)` + emit `done(skipped:false)` (D-13, D-14, D-16).
  *
  * Errors propagate as `error` events rather than throws. Cancellation
  * (`AbortError`) is treated like an error event with a stable string
@@ -285,35 +294,35 @@ const runBuild = async (tenantHost, routePrefix, port) => {
 
   try {
     const db = await openCacheDb(tenantHost);
-    const cachedMeta = await readMeta(db, route.type);
 
+    // `readMeta` exports a narrow `{builtAt, count}` shape for back-compat
+    // with the cold-cache fallback (returns `{builtAt: null, count: 0}`
+    // without signature fields). Widen locally for the v1.1 Phase 10
+    // signature compare (D-13, D-14). The cast is safe: the full CacheMeta
+    // row does carry `signature` + `signatureAlgo`; only the fallback path
+    // omits them, which is the intended "cold cache → treat as mismatch"
+    // signal.
+    /**
+     * @typedef {{ builtAt: string | null, count: number, signature?: string, signatureAlgo?: string }} RebuildCacheMeta
+     */
+    const cachedMeta = /** @type {RebuildCacheMeta} */ (
+      await readMeta(db, route.type)
+    );
+
+    // D-15: Probe the count endpoint (when present) to seed the progress
+    // denominator. No longer gated on `cachedMeta.count > 0` — cold builds
+    // now benefit from a denominator too ("120 / 487" vs bare "120"). Do NOT
+    // use the probe result as a skip gate (that was the v1.0 bug — issue #7).
     /** @type {number | null} */
     let knownTotal = null;
-    // Only probe count when we have a cached count to compare against.
-    // On cold builds (cachedMeta.count === 0) the precheck has nothing
-    // to skip, so the probe is a wasted request — progress just shows
-    // the bare "Building… N" without a denominator.
-    if (route.countUrl !== null && cachedMeta.count > 0) {
-      const liveCount = await probeCount(tenantHost, route);
+    if (route.countUrl !== null) {
+      knownTotal = await probeCount(tenantHost, route);
       if (controller.signal.aborted) {
         throw new DOMException("zas: build cancelled", "AbortError");
       }
-      if (liveCount !== null && cachedMeta.count === liveCount) {
-        await touchBuiltAt(db, route.type);
-        const refreshed = await readMeta(db, route.type);
-        emit(port, {
-          type: "zas-cache-done",
-          tenantHost,
-          routePrefix,
-          builtAt: refreshed.builtAt,
-          count: refreshed.count,
-          skipped: true,
-        });
-        return;
-      }
-      knownTotal = liveCount;
     }
 
+    // D-13: Always fetchAllPages — no count-comparison skip path.
     const items = await fetchAllPages(tenantHost, route, {
       signal: controller.signal,
       knownTotal,
@@ -328,7 +337,56 @@ const runBuild = async (tenantHost, routePrefix, port) => {
       },
     });
 
-    await writeCache(db, route.type, items);
+    // D-14: Compute the live signature synchronously over the fully-fetched
+    // items array. `fnv1a32Hex` is pure CPU work — no abort check needed
+    // between the fetch and here; `fetchAllPages` already threw on cancel.
+    const liveSig = fnv1a32Hex(items);
+
+    // D-16: Decide between touch-only (signature match) and full writeCache
+    // (signature mismatch, algo mismatch, or cold cache).
+    //
+    // Comparison requires BOTH fields to match:
+    //   - `cachedMeta.signature === liveSig`  — hash value matches
+    //   - `cachedMeta.signatureAlgo === SIGNATURE_ALGO`  — algo matches
+    //
+    // The asymmetric algo check is intentional (D-14 "future-proof
+    // discriminator"): if a future contributor migrates to SHA-256, the
+    // live fnv1a32Hex output cannot be compared against the cached SHA-256
+    // row — treat as mismatch and rewrite.
+    //
+    // Edge cases, each treated as mismatch → fall through to writeCache:
+    //   • Cold cache: `cachedMeta.signature === undefined` (meta row
+    //     absent; readMeta's cold-cache fallback omits both fields). The
+    //     v3→v4 destructive upgrade guarantees this is the universal case
+    //     on the user's first rebuild post-upgrade.
+    //   • Signature present but wrong algo: `cachedMeta.signatureAlgo`
+    //     differs from SIGNATURE_ALGO. Treat as "signature unknown".
+    //   • `cachedMeta.count === 0`: cold-cache fallback; signature absent.
+    if (
+      cachedMeta.signature === liveSig &&
+      cachedMeta.signatureAlgo === SIGNATURE_ALGO
+    ) {
+      // Signatures match — content unchanged. Bump builtAt only (D-16,
+      // skipped: true branch). The signature and signatureAlgo on the meta
+      // row flow through touchBuiltAt's spread unchanged.
+      await touchBuiltAt(db, route.type);
+      const refreshed = await readMeta(db, route.type);
+      emit(port, {
+        type: "zas-cache-done",
+        tenantHost,
+        routePrefix,
+        builtAt: refreshed.builtAt,
+        count: refreshed.count,
+        skipped: true,
+      });
+      return;
+    }
+
+    // Signature differs, algo differs, or cold cache — full writeCache.
+    // Fixes DIFF-01 (rename: any name change flips the signature) and
+    // DIFF-02 (equal-count churn: id set changes → different sorted payload
+    // → different signature). Pass precomputed liveSig as the 4th arg.
+    await writeCache(db, route.type, items, liveSig);
 
     const meta = await readMeta(db, route.type);
     emit(port, {
