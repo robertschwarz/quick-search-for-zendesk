@@ -85,7 +85,13 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
   1. A user who renames a cached record in Zendesk (id stable, name changed) and re-opens the spotlight sees a stale-cache signal for that object type.
   2. A user who deletes one record and creates another between checks (so the count is unchanged) sees a stale-cache signal for that object type — the freshness check is not fooled by count parity.
   3. A user with a stale cache sees an unmistakable signal in the spotlight (badge, label, or row state) that tells them a rebuild is available, before they have to scroll the full result list.
-**Plans**: TBD
+**Plans**: 6 plans
+- [ ] 10-01-PLAN.md — Signature module + DB v3→v4 destructive purge + writeCache persists signature
+- [ ] 10-02-PLAN.md — stale-pref.js per-tenant TTL store + CONTROL_PREFIXES.stale dispatch
+- [ ] 10-03-PLAN.md — runBuild rewrite: signature-based skip; count probe for progress only
+- [ ] 10-04-PLAN.md — Spotlight stale: control prefix wiring + currentStaleDays cache
+- [ ] 10-05-PLAN.md — Stale badge CSS + listbox renderObjectMeta + isStale wiring
+- [ ] 10-06-PLAN.md — UAT checklist + human-verify sign-off
 **UI hint**: yes
 
 ---
@@ -96,4 +102,4 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 |-------|----------------|--------|-----------|
 | 8. Safe rate-limit default | 4/4 | Complete | 2026-05-21 |
 | 9. Active vs. inactive records | 5/5 | Complete | 2026-05-22 |
-| 10. Cache freshness signature | 0/0 | Not started | — |
+| 10. Cache freshness signature | 0/6 | Planned | — |
