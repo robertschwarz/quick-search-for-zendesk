@@ -48,6 +48,16 @@ import { keyHandlers } from "./keymap.js";
  *   if a suggestion was applied, false if there was nothing to accept.
  *   The Tab handler in `keymap.js` calls this and consults the boolean
  *   to decide whether to `preventDefault` on the event.
+ * @property {() => boolean} isToggleRowVisible
+ *   Phase 9: whether the include-inactive toggle row is currently
+ *   rendered. The Alt+I handler in `keymap.js` consults this to apply
+ *   the D-13 symmetric-suppression rule — the shortcut only fires
+ *   when the visible affordance is also present, so the kbd hint on
+ *   the toggle row stays the discoverability surface.
+ * @property {() => void} toggleIncludeInactive
+ *   Phase 9: flip the include-inactive flag for the current session.
+ *   The controller's implementation re-renders against the current
+ *   input value so the listbox reflects the new state immediately.
  */
 
 /**
@@ -79,6 +89,8 @@ const buildKeyContext = (event, opts) => {
       opts.selectAt(opts.getHighlight(), navOpts);
     },
     acceptSuggestion: () => opts.acceptSuggestion(),
+    isToggleRowVisible: () => opts.isToggleRowVisible(),
+    toggleIncludeInactive: () => opts.toggleIncludeInactive(),
   };
 };
 

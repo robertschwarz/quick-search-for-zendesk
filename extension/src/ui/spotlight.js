@@ -8,11 +8,12 @@ import {
   renderObjectMeta,
   renderControlInfoRow,
   renderControlHeader,
+  renderToggleRow,
 } from "./listbox.js";
 import { commitNavigation } from "./navigation.js";
 import { buildDialogElements } from "./dialog-dom.js";
 import { wireCombobox } from "./combobox.js";
-import { parseQuery } from "../data/object-search.js";
+import { parseQuery, partitionByActive } from "../data/object-search.js";
 import { findRoute, ROUTES } from "../data/object-routes.js";
 import { tierFor, setTier, SUPPORTED_TIERS } from "../data/tier-pref.js";
 
@@ -65,7 +66,7 @@ import { tierFor, setTier, SUPPORTED_TIERS } from "../data/tier-pref.js";
 
 /** @typedef {import("../data/index-loader.js").IndexEntry} IndexEntry */
 /** @typedef {import("../data/object-routes.js").ObjectRoute} ObjectRoute */
-/** @typedef {{ id: number, name: string }} ObjectRecord */
+/** @typedef {import("../data/object-routes.js").ObjectRecord} ObjectRecord */
 /** @typedef {{ items: ObjectRecord[], builtAt: string | null, count: number }} CacheState */
 
 /**
@@ -147,6 +148,65 @@ export const createSpotlight = (opts) => {
   // a single source of truth — when SUPPORTED_TIERS grows, the
   // user-facing string follows.
   const SUPPORTED_TIERS_DISPLAY = SUPPORTED_TIERS.join(", ");
+
+  /**
+   * IDB store names whose normalized rows carry `active: boolean`.
+   * Mirrors PARTICIPATING_STORES in cache-db.js — kept in lockstep
+   * manually because importing from cache-db.js would create a
+   * dependency cycle (controller → cache-db). Per D-01 + D-12.
+   *
+   * Used to decide whether to render the include-inactive toggle row
+   * for the currently-typed prefix. Non-participating prefixes
+   * (groups, sla_policies, custom_roles, dynamic_content) never show
+   * the row.
+   *
+   * @type {ReadonlyArray<string>}
+   */
+  const PARTICIPATING_TYPES = Object.freeze([
+    "triggers", "automations", "macros", "views",
+    "ticket_forms", "ticket_fields", "user_fields", "organization_fields",
+  ]);
+
+  /**
+   * Whether the current prefix-search session should include inactive
+   * records. Defaults to `false` (active-only) on every dialog open
+   * per D-08 + UI-SPEC default-secure rule. Flipped by:
+   *   - click on the toggle row,
+   *   - Alt+I (when the toggle row is currently rendered, per D-13).
+   *
+   * Phase 9 scope reduction (option-a, per Plan 05 Task 2 decision —
+   * defaulted to option-a per plan note "until the decision lands,
+   * write the code with the SIMPLER approach"): the toggle row is NOT
+   * reachable via arrow keys. Enter while keyboard-highlighted is not
+   * supported; Alt+I is the documented keyboard activation path and
+   * the kbd hint on the toggle row signals it. Screen-reader users
+   * still perceive the row via `role="option" + aria-pressed`.
+   *
+   * Never persisted across opens. Never stored in the DOM (D-10).
+   *
+   * @type {boolean}
+   */
+  let includeInactive = false;
+
+  /**
+   * Whether the include-inactive toggle row is currently rendered.
+   * Tracked alongside the listbox render path so the keymap (`Alt+I`)
+   * can apply the symmetric-suppression rule per D-13 + the
+   * "Alt+I ↔ toggle-row coupling" note in 09-UI-SPEC.md without
+   * scraping the DOM for `.zas-control-row--toggle` (D-10).
+   *
+   * Updated by `renderObject` whenever it draws or skips the toggle
+   * row. Reset to `false` at entry of `renderStatic`, `renderControl`,
+   * and `renderObject` so a partial / early-return render leaves the
+   * flag consistent — single source of truth is the populated-cache
+   * branch in `renderObject` flipping it back to `true`.
+   *
+   * Read by `keymap.js` via the `isToggleRowVisible` callback surfaced
+   * through `wireCombobox`.
+   *
+   * @type {boolean}
+   */
+  let toggleRowVisible = false;
 
   /**
    * Cached current rpm tier for the active tenant. Refreshed on every
@@ -284,10 +344,47 @@ export const createSpotlight = (opts) => {
   });
 
   /**
+   * Re-collect every matching item (active + inactive together) when
+   * `includeInactive === true`. Mirrors `partitionByActive`'s match
+   * logic but doesn't split on `active`. Used only on the
+   * include-inactive-on render — the default-secure path uses
+   * `partitionByActive` directly and stays single-pass per D-11.
+   *
+   * The single-pass property of D-11 only constrains the default
+   * (active-only) render; the user has explicitly opted in here, so
+   * one extra filter walk over the already-cached items is a
+   * negligible cost at typical cache sizes.
+   *
+   * Empty / whitespace query returns a defensive copy so the caller
+   * doesn't accidentally mutate the cache through the returned array.
+   *
+   * @param {ObjectRecord[]} items
+   * @param {string} query
+   * @returns {ObjectRecord[]}
+   */
+  const collectAllMatching = (items, query) => {
+    const trimmed = query.trim();
+    if (trimmed.length === 0) return items.slice();
+    if (/^\d+$/.test(trimmed)) {
+      const wantedId = Number(trimmed);
+      return items.filter((it) => it.id === wantedId);
+    }
+    const tokens = tokenize(trimmed);
+    return items.filter((it) =>
+      entryMatchesAllTokens({ label: it.name, url: "", section: "" }, tokens),
+    );
+  };
+
+  /**
    * Filter object cache items by query (substring on name; exact on id
    * when input is digits). Returns the wrapped IndexEntry-shaped list
    * so the listbox renderer can consume it without knowing about the
    * `{id, name}` shape.
+   *
+   * Kept around for non-participating routes whose cache rows lack an
+   * `active` field — the active/inactive partition has nothing to
+   * split on there, so going through `partitionByActive` would be
+   * wasted ceremony.
    *
    * @param {ObjectRecord[]} items
    * @param {string} query
@@ -461,6 +558,7 @@ export const createSpotlight = (opts) => {
    */
   const renderStatic = (q) => {
     if (dialog !== null) dialog.setAttribute("data-mode", "static");
+    toggleRowVisible = false;
     const isEmptyQuery = q.trim().length === 0;
     const filterable = isEmptyQuery
       ? index
@@ -564,6 +662,7 @@ export const createSpotlight = (opts) => {
    */
   const renderObject = (prefix, query) => {
     if (dialog !== null) dialog.setAttribute("data-mode", "object");
+    toggleRowVisible = false;
     const route = findRoute(prefix);
     if (route === undefined || listbox === null || input === null) return;
 
@@ -626,21 +725,94 @@ export const createSpotlight = (opts) => {
       return;
     }
 
-    // Populated cache → filter + meta row + rows.
-    filtered = filterObjectItems(cache.items, query, route);
+    // Populated cache → partition + (optional) toggle row + meta row + rows.
+    //
+    // Per D-11: single-pass partition returns {active, inactiveCount}.
+    // Per D-12: toggle row renders iff route is participating AND
+    //   inactiveCount > 0.
+    // Per UI-SPEC default-secure: when includeInactive === false, only
+    //   the active partition is shown; when true, every matching row
+    //   (active + inactive) is rendered and the inactive ones carry
+    //   the badge via the `inactiveFlags` parallel array.
+    const isParticipating = PARTICIPATING_TYPES.includes(route.type);
+    /** @type {IndexEntry[]} */
+    let rows;
+    /** @type {ReadonlyArray<boolean> | undefined} */
+    let inactiveFlags;
+    /** @type {number} */
+    let inactiveCount;
+    /** @type {boolean} */
+    let showToggleRow;
+    if (isParticipating) {
+      const partition = partitionByActive(cache.items, query, route);
+      inactiveCount = partition.inactiveCount;
+      showToggleRow = inactiveCount > 0;
+      if (includeInactive) {
+        const allMatching = collectAllMatching(cache.items, query);
+        inactiveFlags = allMatching.map((it) => it.active === false);
+        rows = allMatching.map((it) => wrapObjectItem(it, route));
+      } else {
+        inactiveFlags = undefined;
+        rows = partition.active.map((it) => wrapObjectItem(it, route));
+      }
+    } else {
+      // Non-participating routes never carry `active`. Fall back to the
+      // existing wrapped-filter path; toggle row never renders.
+      inactiveCount = 0;
+      showToggleRow = false;
+      inactiveFlags = undefined;
+      rows = filterObjectItems(cache.items, query, route);
+    }
+    filtered = rows;
+    toggleRowVisible = showToggleRow;
+
+    // Empty-state copy branches on whether there were inactive matches
+    // hidden by the OFF toggle. When the toggle is ON we never want the
+    // "N inactive hidden" hint because the user has already opted in,
+    // so zero out the count we pass through.
+    const emptyMessage = "No matching " + route.label + "s";
+    const emptyInactiveCount = includeInactive ? 0 : inactiveCount;
+
     renderListbox(
       listbox,
       input,
       filtered,
       highlight,
       selectAt,
-      "No matching " + route.label + "s",
+      emptyMessage,
+      inactiveFlags,
+      emptyInactiveCount,
     );
+    /** @type {HTMLLIElement | null} */
+    let toggleLi = null;
+    if (showToggleRow) {
+      toggleLi = renderToggleRow(listbox, {
+        on: includeInactive,
+        // Phase 9 scope reduction (option-a, see top-of-file JSDoc on
+        // `includeInactive`): toggle row is never keyboard-highlighted
+        // — Alt+I is the documented keyboard activation path. Mouse
+        // click still flips the toggle via the row's mousedown handler.
+        isHighlighted: false,
+        onToggle: () => {
+          includeInactive = !includeInactive;
+          if (input !== null) refilter(input.value);
+        },
+      });
+    }
     renderObjectMeta(listbox, {
       label: route.label,
       builtAt: cache.builtAt,
       onRebuild: () => triggerBuild(prefix),
     });
+    // Promote the toggle row to the very top of the listbox, ABOVE the
+    // meta row, per UI-SPEC placement: "First row of the listbox when
+    // a prefix-search has results AND there is at least one inactive
+    // record". `renderToggleRow` appends; `renderObjectMeta` uses
+    // `insertBefore(meta, firstChild)`. Re-promote the toggle so the
+    // final top-to-bottom order is: toggle row → meta row → result rows.
+    if (toggleLi !== null) {
+      listbox.insertBefore(toggleLi, listbox.firstChild);
+    }
   };
 
   /**
@@ -692,6 +864,7 @@ export const createSpotlight = (opts) => {
    */
   const renderControl = (parsed) => {
     if (dialog !== null) dialog.setAttribute("data-mode", "control");
+    toggleRowVisible = false;
     if (listbox === null || input === null) return;
     filtered = [];
     highlight = 0;
@@ -986,6 +1159,11 @@ export const createSpotlight = (opts) => {
       getHighlight: () => highlight,
       setHighlight: (h) => { highlight = h; },
       acceptSuggestion,
+      isToggleRowVisible: () => toggleRowVisible,
+      toggleIncludeInactive: () => {
+        includeInactive = !includeInactive;
+        if (input !== null) refilter(input.value);
+      },
     });
     return dialog;
   };
@@ -999,6 +1177,12 @@ export const createSpotlight = (opts) => {
    * theme + focus so the user lands on a fresh state, but skip
    * `showModal` — calling it twice throws.
    *
+   * Resets `includeInactive` to false so each new prefix-search
+   * session starts active-only (D-08, default-secure per UI-SPEC).
+   * `toggleRowVisible` is NOT reset here — it's a render-derived
+   * flag, not user-facing state; the immediate `refilter("")` lands
+   * in `renderStatic`, which resets the flag to `false` itself.
+   *
    * @param {"dark" | "light"} theme
    * @returns {void}
    */
@@ -1006,6 +1190,7 @@ export const createSpotlight = (opts) => {
     const d = dialog ?? buildDialog();
     d.setAttribute("data-theme", theme);
     if (input !== null) input.value = "";
+    includeInactive = false;
     refilter("");
     if (!d.open) d.showModal();
     if (input !== null) {

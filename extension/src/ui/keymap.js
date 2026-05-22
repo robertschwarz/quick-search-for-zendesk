@@ -43,6 +43,15 @@
  * @property {() => boolean} acceptSuggestion
  *   Accept the current ghost-prefix suggestion if one is active.
  *   Returns true when a suggestion was applied, false otherwise.
+ * @property {() => boolean} isToggleRowVisible
+ *   Phase 9: whether the include-inactive toggle row is currently
+ *   rendered. Read by the Alt+I handler to apply D-13's symmetric-
+ *   suppression rule — Alt+I fires only when the toggle row is
+ *   visible, so the kbd hint on the row stays the single
+ *   discoverability surface.
+ * @property {() => void} toggleIncludeInactive
+ *   Phase 9: flip the include-inactive flag for the current session
+ *   and re-render. Called by the Alt+I handler.
  */
 
 /**
