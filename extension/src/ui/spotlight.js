@@ -16,6 +16,7 @@ import { wireCombobox } from "./combobox.js";
 import { parseQuery, partitionByActive } from "../data/object-search.js";
 import { findRoute, ROUTES } from "../data/object-routes.js";
 import { tierFor, setTier, SUPPORTED_TIERS } from "../data/tier-pref.js";
+import { getStaleDays, setStaleDays, DEFAULT_STALE_DAYS, MIN_STALE_DAYS, MAX_STALE_DAYS } from "../data/stale-pref.js";
 
 /**
  * Spotlight controller — runs inside the extension-origin iframe.
@@ -35,7 +36,9 @@ import { tierFor, setTier, SUPPORTED_TIERS } from "../data/tier-pref.js";
  *     prefix in `object-search.js#CONTROL_PREFIXES`): in-spotlight
  *     controls that mutate per-tenant preferences and echo
  *     confirmation — no settings UI, no navigation. Current entries:
- *     `rpm:` (set / show the per-tenant rpm tier via `tier-pref.js`).
+ *     `rpm:` (set / show the per-tenant rpm tier via `tier-pref.js`),
+ *     `stale:` (set / show the per-tenant stale TTL via `stale-pref.js`
+ *     — Phase 10 / DIFF-03).
  *
  * Mode-flip rules: the moment a recognized prefix is typed we switch
  * to object mode for that prefix. Bare input → static mode. The two
@@ -225,6 +228,32 @@ export const createSpotlight = (opts) => {
    * @type {200 | 400 | 700 | 2500 | null}
    */
   let currentTier = null;
+
+  /**
+   * Cached per-tenant stale TTL (days) for the active tenant. Always
+   * an integer in [MIN_STALE_DAYS, MAX_STALE_DAYS] — never `null`.
+   *
+   * Seeded with `DEFAULT_STALE_DAYS` (3) rather than `null` because
+   * Plan 05's badge logic runs on every object-mode render and must
+   * produce a synchronous boolean. A `null` seed would require
+   * type-narrowing in every caller; the default seed means the badge
+   * classifies staleness against 3 days until `refreshCurrentStaleDays`
+   * resolves — which is the correct UX (a fresh dialog with a slow IDB
+   * read still applies a sensible threshold).
+   *
+   * Refresh triggers:
+   *   - Dialog `open()` — mirrors `currentTier` so a cross-tab
+   *     `stale:N` change is picked up on the next open (10-UI-SPEC
+   *     Cross-tab consistency note).
+   *   - Successful `setStaleDays` write inside `renderStaleControl` —
+   *     so the user's just-saved value applies immediately to the badge
+   *     logic without a dialog reopen.
+   *
+   * State lives in this JS closure, never in the DOM (Phase 9 D-10).
+   *
+   * @type {number}
+   */
+  let currentStaleDays = DEFAULT_STALE_DAYS;
 
   const idleSection = buildAllEntry.section;
 
@@ -833,17 +862,10 @@ export const createSpotlight = (opts) => {
   };
 
   /**
-   * Render path C — control mode. Handles the three `rpm:` render
-   * states per 08-CONTEXT.md D-04, D-05, D-06:
-   *
-   *   - Bare `rpm:` → info row showing current tier + valid set (D-06).
-   *   - `rpm:N` with N in {200, 400, 700, 2500} → persist tier and
-   *     echo confirmation (D-05 valid branch).
-   *   - `rpm:N` with N outside the valid set → error row listing
-   *     accepted values; nothing persisted (D-05 invalid branch).
-   *
-   * Per-plan ceilings (which Zendesk plan maps to which rpm number):
-   * https://developer.zendesk.com/api-reference/introduction/rate-limits/#zendesk-support-plan-limits
+   * Render path C — control mode. Dispatches on `parsed.prefix` to
+   * per-control helpers: `renderRpmControl` (Phase 8 / rpm:N) and
+   * `renderStaleControl` (Phase 10 / stale:N). Each helper owns its
+   * render-state table; this function only routes.
    *
    * Pre-empts `renderObject` / `renderStatic` because control prefixes
    * dispatch on `parsed.kind === "control"` from `parseQuery`.
@@ -853,11 +875,12 @@ export const createSpotlight = (opts) => {
    * defending against a stale index is cheaper than reasoning about
    * timing).
    *
-   * Async-write protection: after a `tierFor` / `setTier` resolves we
-   * re-parse the current input value and abort the render if the user
-   * has typed past `rpm:` in the meantime. Same idiom as
-   * `loadCacheAndRerender` — prevents a stale write from clobbering
-   * the listbox while the user is mid-query.
+   * The host availability check runs here — before the dispatch — so
+   * both `rpm:` and `stale:` share a single error path instead of
+   * each helper duplicating it.
+   *
+   * Citations: 08-CONTEXT.md D-04/D-05/D-06 (rpm:N); 10-CONTEXT.md
+   * D-08/D-09 (stale:N); 10-UI-SPEC Component 2 (stale render states).
    *
    * @param {{ prefix: string, value: string, valid: boolean }} parsed
    * @returns {void}
@@ -869,18 +892,6 @@ export const createSpotlight = (opts) => {
     filtered = [];
     highlight = 0;
 
-    // Safety net: only `rpm` is registered today, but the parser will
-    // route any future control prefix here too. Surface unknown
-    // prefixes as an error rather than silently no-op'ing.
-    if (parsed.prefix !== "rpm") {
-      renderControlInfoRow(listbox, input, {
-        variant: "error",
-        title: "Unknown control",
-        detail: parsed.prefix + ":",
-      });
-      return;
-    }
-
     const host = resolveTenantHost();
     if (host === null) {
       renderControlInfoRow(listbox, input, {
@@ -890,6 +901,51 @@ export const createSpotlight = (opts) => {
       });
       return;
     }
+
+    if (parsed.prefix === "rpm") {
+      renderRpmControl(parsed, host);
+      return;
+    }
+    if (parsed.prefix === "stale") {
+      renderStaleControl(parsed, host);
+      return;
+    }
+    // Unknown control — surface rather than silently no-op. Any future
+    // entry in CONTROL_PREFIXES that reaches here means the controller
+    // hasn't been updated to match the parser; this row makes it obvious.
+    renderControlInfoRow(listbox, input, {
+      variant: "error",
+      title: "Unknown control",
+      detail: parsed.prefix + ":",
+    });
+  };
+
+  /**
+   * Per-control render helper for `rpm:N`. Extracted in Phase 10 to
+   * make room for the parallel `stale:` dispatch in `renderControl`;
+   * behavior is identical to the Phase 8 implementation.
+   *
+   * Render states per 08-CONTEXT.md D-04, D-05, D-06:
+   *   - Bare `rpm:` → one selectable row per tier (D-06 revised after
+   *     Phase 8 UAT; tier picker reads as "pick one").
+   *   - `rpm:N` with N in {200, 400, 700, 2500} → persist tier and echo
+   *     confirmation (D-05 valid branch).
+   *   - `rpm:N` with N outside the valid set → error row listing
+   *     accepted values; nothing persisted (D-05 invalid branch).
+   *
+   * Per-plan ceilings:
+   * https://developer.zendesk.com/api-reference/introduction/rate-limits/#zendesk-support-plan-limits
+   *
+   * Async-write protection: after `setTier` resolves we re-parse the
+   * current input value and abort the render if the user has typed past
+   * `rpm:`. Same idiom as `loadCacheAndRerender`.
+   *
+   * @param {{ prefix: string, value: string, valid: boolean }} parsed
+   * @param {string} host
+   * @returns {void}
+   */
+  const renderRpmControl = (parsed, host) => {
+    if (listbox === null || input === null) return;
 
     // Bare `rpm:` — render one selectable row per tier (D-06 revised
     // after Phase 8 UAT). Each row uses `kind: "plain"` so it renders
@@ -1013,6 +1069,127 @@ export const createSpotlight = (opts) => {
       renderControlInfoRow(listbox, input, {
         variant: "ok",
         title: "rpm: " + tier + " · saved",
+        detail: "",
+      });
+    })();
+  };
+
+  /**
+   * Per-control render helper for `stale:N`. Implements all five render
+   * states from 10-UI-SPEC Component 2's render-state table.
+   *
+   * Render states per 10-CONTEXT.md D-08/D-09 + 10-UI-SPEC Component 2:
+   *   - Bare `stale:` → info row echoing the current cached TTL + a
+   *     valid-range hint. Does NOT render a row-per-value tier picker —
+   *     the stale TTL is a continuous 1..30 range, not a discrete enum;
+   *     30 selectable rows would be absurd (10-UI-SPEC Component 2
+   *     rationale). Setting requires explicit `stale:N`.
+   *   - `stale:N` with valid N (integer 1..30) → in-flight info row
+   *     (`saving…`); on success → ok row (`stale: N · saved`).
+   *   - `stale:N` with invalid N (non-integer, < 1, or > 30) → error
+   *     row with canonical `Valid range: 1..30 days` detail; nothing
+   *     persisted.
+   *   - `stale:N` where the `setStaleDays` write throws → error row
+   *     with the caught error's message as detail.
+   *
+   * The `Valid range: N..M days` string is built from `MIN_STALE_DAYS`
+   * and `MAX_STALE_DAYS` so a future range change updates the copy in
+   * one place (10-UI-SPEC Copywriting Contract).
+   *
+   * Async-write protection mirrors `renderRpmControl`: after
+   * `setStaleDays` resolves we re-parse the current input and abort the
+   * render if the user has typed past `stale:N`.
+   *
+   * The ellipsis in `saving…` MUST be U+2026 (HORIZONTAL ELLIPSIS),
+   * not three ASCII dots, per 10-UI-SPEC Copywriting Contract.
+   *
+   * @param {{ prefix: string, value: string, valid: boolean }} parsed
+   * @param {string} host
+   * @returns {void}
+   */
+  const renderStaleControl = (parsed, host) => {
+    if (listbox === null || input === null) return;
+
+    // Valid-range detail string — built from constants so a range change
+    // updates the user-facing copy in one place (10-UI-SPEC requirement).
+    const VALID_RANGE_DETAIL =
+      "Valid range: " + MIN_STALE_DAYS + ".." + MAX_STALE_DAYS + " days";
+
+    // Bare `stale:` — echo the current cached TTL and hint at the valid
+    // range. No tier-picker rows (continuous 1..30 range; UI-SPEC rationale
+    // above). The `default ·` prefix appears only when the current value
+    // equals DEFAULT_STALE_DAYS (10-UI-SPEC Copywriting Contract).
+    if (parsed.value === "") {
+      const detail =
+        currentStaleDays === DEFAULT_STALE_DAYS
+          ? "default · 1.." + MAX_STALE_DAYS + " days"
+          : "1.." + MAX_STALE_DAYS + " days";
+      renderControlInfoRow(listbox, input, {
+        variant: "info",
+        title: "stale: " + currentStaleDays,
+        detail,
+      });
+      return;
+    }
+
+    // Invalid value — validator already ran in parseQuery; nothing
+    // is persisted. Title uses `Unsupported value:` (not `Unsupported
+    // tier:`) per 10-UI-SPEC Copywriting Contract.
+    if (!parsed.valid) {
+      renderControlInfoRow(listbox, input, {
+        variant: "error",
+        title: "Unsupported value: " + parsed.value,
+        detail: VALID_RANGE_DETAIL,
+      });
+      return;
+    }
+
+    // Valid value. The parser enforced canonical-integer form via the
+    // /^[1-9][0-9]*$/ regex pre-check (10-02-SUMMARY: stale validator
+    // in CONTROL_PREFIXES), so Number(parsed.value) is a positive
+    // integer; isValidStaleDays runs again inside setStaleDays as the
+    // "validate at the write boundary" defense (08-CONTEXT.md D-03).
+    const n = Number(parsed.value);
+
+    // In-flight row rendered synchronously; save fires asynchronously.
+    // Ellipsis is U+2026 per 10-UI-SPEC Copywriting Contract.
+    renderControlInfoRow(listbox, input, {
+      variant: "info",
+      title: "stale: " + n,
+      detail: "saving…",
+    });
+
+    void (async () => {
+      try {
+        await setStaleDays(host, n);
+      } catch (err) {
+        if (input === null || listbox === null) return;
+        const message = err instanceof Error ? err.message : "unknown error";
+        renderControlInfoRow(listbox, input, {
+          variant: "error",
+          title: "Couldn't save stale TTL",
+          detail: message,
+        });
+        return;
+      }
+      // Async-write protection: abort render if the user has typed past
+      // `stale:N` while the write was in flight (mirrors rpm: pattern).
+      if (input === null || listbox === null) return;
+      const stillSame = parseQuery(input.value);
+      if (
+        stillSame.kind !== "control" ||
+        stillSame.prefix !== "stale" ||
+        stillSame.value !== parsed.value
+      ) {
+        return;
+      }
+      // Update the cached value immediately so Plan 05's badge logic
+      // reflects the new TTL on the next object-mode render without
+      // requiring a dialog reopen.
+      currentStaleDays = n;
+      renderControlInfoRow(listbox, input, {
+        variant: "ok",
+        title: "stale: " + n + " · saved",
         detail: "",
       });
     })();
@@ -1199,6 +1376,7 @@ export const createSpotlight = (opts) => {
     }
     loadAllCacheMeta();
     refreshCurrentTier();
+    refreshCurrentStaleDays();
   };
 
   /**
@@ -1226,6 +1404,38 @@ export const createSpotlight = (opts) => {
       if (input === null) return;
       const parsed = parseQuery(input.value);
       if (parsed.kind === "static") refilter(input.value);
+    });
+  };
+
+  /**
+   * Fire-and-forget read of the per-tenant stale TTL into
+   * `currentStaleDays`. Mirrors `refreshCurrentTier` exactly.
+   *
+   * Called on every dialog `open()` so a freshly-opened dialog picks
+   * up cross-tab `stale:N` changes (10-UI-SPEC Cross-tab consistency
+   * note). Also called after a successful `setStaleDays` write inside
+   * `renderStaleControl` so the badge logic in Plan 05 sees the
+   * just-saved value immediately without requiring a dialog reopen.
+   *
+   * On null host (parent hasn't sent `zas-show` yet) the read is
+   * skipped and `currentStaleDays` stays at its current value — the
+   * default (3) or a previously-loaded per-tenant value.
+   *
+   * Re-render is gated on `parsed.kind === "object"` (not "static")
+   * because `currentStaleDays` is consumed by the object-mode
+   * meta-row badge (Plan 05); a static-mode re-render would produce
+   * no visible change and would be wasteful.
+   *
+   * @returns {void}
+   */
+  const refreshCurrentStaleDays = () => {
+    const host = resolveTenantHost();
+    if (host === null) return;
+    void getStaleDays(host).then((n) => {
+      currentStaleDays = n;
+      if (input === null) return;
+      const parsed = parseQuery(input.value);
+      if (parsed.kind === "object") refilter(input.value);
     });
   };
 
