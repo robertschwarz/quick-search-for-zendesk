@@ -24,7 +24,7 @@ progress:
 Phase: 10 (cache-freshness-signature) — EXECUTING
 Plan: 1 of 6
 Status: Executing Phase 10
-Last activity: 2026-05-22 — Completed quick task 260522-j1r: picker-only settings + footer "Select" hint
+Last activity: 2026-05-22 — Completed quick task 260522-j5x: stale: discovery row + settings-pattern memory
 
 **Next step:** `/gsd-discuss-phase 9` → `/gsd-plan-phase 9` → `/gsd-execute-phase 9`.
 
@@ -37,6 +37,7 @@ Last activity: 2026-05-22 — Completed quick task 260522-j1r: picker-only setti
 | 260522-ilm | Options button rework (kbd shortcut, hit area, modal-close fix) | 2026-05-22 | 708b2fc | [260522-ilm-options-button-rework](./quick/260522-ilm-options-button-rework/) |
 | 260522-irs | stale: tier picker mirroring rpm: (discrete 1, 3, 5, 7 day options) | 2026-05-22 | d5a7318 | [260522-irs-stale-tier-picker](./quick/260522-irs-stale-tier-picker/) |
 | 260522-j1r | Picker-only settings (no typed auto-save) + footer "Select" hint | 2026-05-22 | b0870f5 | [260522-j1r-picker-only-settings](./quick/260522-j1r-picker-only-settings/) |
+| 260522-j5x | stale: static-mode discovery row + settings-pattern memory | 2026-05-22 | 1d0ec80 | [260522-j5x-stale-discovery-row](./quick/260522-j5x-stale-discovery-row/) |
 
 Last activity: 2026-05-21 — v1.1 roadmap created
 
