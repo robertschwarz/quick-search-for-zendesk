@@ -47,4 +47,4 @@ If this policy ever changes, the change will land as a commit in this repository
 
 ## Contact
 
-The extension is open source under the MIT license. Source, issues, and contact: <https://github.com/robertschwarz/zendesk-admin-shortcuts>.
+The extension is open source under the MIT license. Source, issues, and contact: <https://github.com/robertschwarz/quick-search-for-zendesk>.

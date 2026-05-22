@@ -39,4 +39,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.0.0] — 2026-05-21
 
-Initial public release. See https://github.com/robertschwarz/zendesk-admin-shortcuts/releases/tag/v1.0.0 for full notes.
+Initial public release. See https://github.com/robertschwarz/quick-search-for-zendesk/releases/tag/v1.0.0 for full notes.
