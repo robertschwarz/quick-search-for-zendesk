@@ -1,8 +1,8 @@
 # Zendesk Admin Shortcuts
 
-A tiny browser extension that adds **Alt+K** as a spotlight-style jump-to-page shortcut for the Zendesk Admin Center — and a prefix-driven search across triggers, macros, views, fields, and 8 other configuration objects.
+A tiny browser extension that adds **Alt+K** as a spotlight-style jump-to-page shortcut for the Zendesk Admin Center — and a prefix-driven object search across all 12 supported configuration types (triggers, macros, views, fields, and more).
 
-Press `Alt+K` anywhere on a `*.zendesk.com` page, type a few letters, hit Enter — you're on the right page.
+Press `Alt+K` anywhere on a `*.zendesk.com` page, type a few letters, hit Enter — you're on the right page. Type a prefix like `trigger:` or `macro:` to search your tenant's live configuration objects by name or id.
 
 ## Install
 
@@ -36,6 +36,10 @@ This extension registers `Alt+K` as a browser-level command (via the MV3 `comman
 - **Auto theme** — the overlay matches the current Zendesk page's effective background, so it works whether you're using Zendesk's light or dark skin
 - **Object search** — type a prefix like `trigger:`, `macro:`, `view:` followed by a name or id to jump to a specific configuration object across all 12 supported types
 - **Tab autocomplete** — start typing any prefix and press Tab to complete it (e.g. `tr` → Tab → `trigger:`)
+- **Tier-aware cache build pacing** — type `rpm:N` (200, 400, 700, or 2500) to match your Zendesk plan's rate limit; defaults to Suite Team-safe 200rpm × 80%. A second 429 throws with a copy-pasteable next-lower `rpm:N` hint.
+- **Active-only default** — prefix search returns active records only; press `Alt+I` in the spotlight to include inactive records for any search.
+- **Stale-cache signal** — a signature-based freshness check detects renamed records and equal-count churn, not just record-count changes. Amber "Stale" badge appears when the cache is out of date. Type `stale:N` (1, 3, 5, or 7 days) to tune the staleness threshold.
+- **Cogwheel / Options entry point** — footer cogwheel popover lists the `rpm:` and `stale:` control prefixes for discoverability. `Ctrl/Cmd+,` opens it from the keyboard.
 
 | Light | Dark |
 |---|---|
@@ -72,15 +76,19 @@ Supported prefixes:
 | `custom_role` | Custom roles | `/api/v2/custom_roles` |
 | `dynamic_content` | Dynamic content items | `/api/v2/dynamic_content/items` |
 
-The first time you use a prefix on a tenant, the spotlight prompts you to **build a cache**. Building walks the matching API endpoint with cursor pagination, throttled to 30% of the tenant's rate limit, and stores `{id, name}` rows in IndexedDB scoped to that tenant's hostname. Subsequent searches are local and instant.
+The first time you use a prefix on a tenant, the spotlight prompts you to **build a cache**. Building walks the matching API endpoint with cursor pagination, paced to your tenant's rate-limit tier (see `rpm:` below), and stores `{id, name}` rows in IndexedDB scoped to that tenant's hostname. Subsequent searches are local and instant.
 
-A "Build all search caches" row at the top of the empty result list builds every cache in one sweep. After at least one cache exists the row reads "Rebuild all search caches" with a "Last built X ago" subtitle. Rebuilds use a count precheck — if the live record count matches the cached count, only the timestamp updates (no records re-fetched).
+**Rate-limit tier** — type `rpm:N` where N is 200, 400, 700, or 2500 to match your Zendesk plan. Defaults to Suite Team-safe 200rpm × 80% (~375 ms/req). A second 429 error in a single build surfaces a copy-pasteable `rpm:N` hint suggesting the next-lower tier.
+
+A "Build all search caches" row at the top of the empty result list builds every cache in one sweep. After at least one cache exists the row reads "Rebuild all search caches" with a "Last built X ago" subtitle and a **Stale** badge if the signature check finds the cache is out of date. Rebuilds use a signature precheck — if both the live record count and a content hash match the cached values, only the timestamp updates (no records re-fetched). Renames and equal-count churn trigger a full rebuild.
+
+**Staleness threshold** — type `stale:N` (1, 3, 5, or 7 days) to tune when the Stale badge appears. Defaults to 3 days.
 
 Discoverability is built into the input itself. Start typing — the spotlight surfaces a "Search &lt;type&gt;" row for every matching prefix, and tab-completes from the first letter (`tr` → Tab → `trigger:`):
 
 ![Spotlight on a Zendesk admin page showing the query "search" with eleven prefix-discovery rows: Search triggers, Search automations, Search macros, Search views, Search groups, Search SLA policies, Search ticket forms, Search ticket fields, Search user fields, Search organization fields, Search custom roles, Search dynamic content items — each with a prefix chip on the right](assets/screenshot-4.png)
 
-Once you're in object mode, results show the matched record's name and (when you typed an id) jump straight to it. The meta row underneath shows when the cache was last built and offers an inline Rebuild link:
+Once you're in object mode, results show the matched record's name and (when you typed an id) jump straight to it. The meta row underneath shows when the cache was last built, a **Stale** badge if the cache signature is out of date, and an inline Rebuild link:
 
 ![Spotlight in object mode with the query "ticket_field:16168576045074"; a "Last built: 3m ago · Rebuild" meta row sits above the single matching row "[Carriers] Report Reason"](assets/screenshot-5.png)
 
@@ -103,11 +111,15 @@ If you'd like to verify any of the above: the source is ~1,500 LOC of vanilla JS
 
 The extension is structured around three small surfaces:
 
-- **`background.js`** — MV3 background script (service worker on Chromium, event page on Firefox). Single responsibility: listen for the `Alt+K` command and forward `{ type: "zas-toggle" }` to the active tab's content script. Stateless.
+- **`background.js`** — MV3 background script (service worker on Chromium, event page on Firefox). Single responsibility: listen for the `Alt+K` command and forward `{ type: "zas-toggle" }` to the active tab's content script. Also orchestrates cache builds, reading the user's `rpm:` tier preference from IndexedDB once per build and threading it through the tier-aware rate limiter.
 - **`content.js`** — page-side bridge. Lazily injects an extension-origin iframe (`spotlight.html`) on the first toggle, samples the page's effective background to pick a light/dark theme, and relays toggle/navigate/dismiss messages between the background and the iframe.
 - **`spotlight.html` + `src/`** — the spotlight UI itself. Lives at `chrome-extension://<id>/spotlight.html`, which means the host page **cannot read your keystrokes, style us, or interfere with our listeners**. Navigation results bubble back to the page via `postMessage`; the page commits the URL change because the iframe doesn't know its own origin.
 
 This split is what fixes the original `Cmd+K` problem: the keypress is captured by the browser before page JS runs, the modal isn't in the page DOM, and there's no per-iframe gymnastics — all the same-origin and srcless-iframe code that earlier versions needed is gone.
+
+**Data layer** stores `{id, name}` rows in IndexedDB at schema v4 (one store per object type, per-tenant database `zas-cache:<hostname>`). Freshness is tracked via a signature — a hash over id+name of every cached record — so renames and equal-count churn are detected even when the record count hasn't changed (Phase 10). The `rpm:` and `stale:` control prefixes are dispatched in `object-search.js` before the query reaches the cache lookup, keeping the lookup path clean.
+
+**Active/inactive** — for the 8 participating object types (triggers, automations, macros, views, ticket forms/fields, user fields, organization fields), prefix search returns active records only by default. `Alt+I` in the spotlight toggles inactive records into the result list for the current query (Phase 9).
 
 ## Index of admin pages
 
