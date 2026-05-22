@@ -1,4 +1,4 @@
-# Zendesk Admin Shortcuts
+# Quick Search for Zendesk
 
 ## What This Is
 

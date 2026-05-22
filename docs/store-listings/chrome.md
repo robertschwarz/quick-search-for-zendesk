@@ -4,7 +4,7 @@ Audience: Zendesk admins. Plain language, no jargon.
 
 Name
 
-Zendesk Admin Shortcuts
+Quick Search for Zendesk
 
 Summary (max 132 chars)
 
