@@ -585,15 +585,38 @@ export const createSpotlight = (opts) => {
   });
 
   /**
+   * Synthesize the `stale` discovery row for static-mode results.
+   * Same shape and rationale as `rpmDiscoveryRow` — the static list
+   * surfaces every setting as a discoverable row so users don't need
+   * to know the `<prefix>:` syntax beforehand. Selecting the row
+   * autofills `stale:` and the picker renders.
+   *
+   * Section format mirrors rpm's `"N rpm"` pattern with `"N days"` so
+   * the right-column reads as a current-value status. `currentStaleDays`
+   * is seeded with `DEFAULT_STALE_DAYS` at controller-init time, so
+   * unlike `currentTier` there is no null-race fallback to render.
+   *
+   * @returns {IndexEntry}
+   */
+  const staleDiscoveryRow = () => ({
+    label: "Set stale-cache threshold",
+    url: "",
+    section: currentStaleDays + " days",
+    prefix: "stale",
+  });
+
+  /**
    * Render path A — static-mode results from the bundled admin index.
    *
    * Layout:
    *   - "Build all object caches" utility row at the top, but only on
    *     cold-open (empty query) or while a build-all is in flight.
    *   - Admin pages from `index.json` follow.
-   *   - Prefix-discovery rows + the `rpm` rate-limit-tier discovery row
-   *     are merged in only when the user has typed something — keeps
-   *     the cold-open list uncluttered.
+   *   - Prefix-discovery rows + the `rpm` / `stale` setting discovery
+   *     rows are merged in only when the user has typed something —
+   *     keeps the cold-open list uncluttered. Every entry in the
+   *     control-prefix registry should have a matching discovery row
+   *     here (project memory feedback_settings_pattern.md).
    *
    * `applyFilter` is run only over the index + prefix entries; the
    * pinned utility row (when shown) bypasses filtering so it never
@@ -608,7 +631,7 @@ export const createSpotlight = (opts) => {
     const isEmptyQuery = q.trim().length === 0;
     const filterable = isEmptyQuery
       ? index
-      : index.concat(prefixEntries).concat([rpmDiscoveryRow()]);
+      : index.concat(prefixEntries).concat([rpmDiscoveryRow(), staleDiscoveryRow()]);
     const showBuildAll = isEmptyQuery || buildAllState !== null;
     const head = showBuildAll ? [renderedBuildAllRow()] : [];
     filtered = [...head, ...applyFilter(q, filterable)];
