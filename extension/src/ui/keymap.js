@@ -18,6 +18,11 @@
  * with a key the input legitimately needs (so don't bind plain Tab or
  * Backspace), and call `ctx.event.preventDefault()` if the action would
  * otherwise also produce a side-effect in the input.
+ *
+ * Phase 9 adds `i` for the Alt+I include-inactive toggle. The handler MUST
+ * guard on `event.altKey` because the dispatch key is the bare letter —
+ * without the guard, every literal `i` typed in the input would flip the
+ * toggle. The guard is the critical line; do not omit it.
  */
 
 /** @typedef {import("../data/index-loader.js").IndexEntry} IndexEntry */
@@ -112,5 +117,34 @@ export const keyHandlers = {
   Tab: (ctx) => {
     if (ctx.event.shiftKey) return;
     if (ctx.acceptSuggestion()) ctx.event.preventDefault();
+  },
+
+  /**
+   * Flip the include-inactive toggle. Per D-13 + UI-SPEC's
+   * "Alt+I ↔ toggle-row coupling" rule (symmetric suppression):
+   * fires iff the toggle row is currently rendered. When the toggle
+   * row is hidden (static mode, non-participating prefix, control
+   * prefix, build-in-progress, or `inactiveCount === 0`), this
+   * handler is a no-op and the keystroke falls through to the input
+   * (which itself doesn't insert printable characters for Alt+I in
+   * any mainstream browser, so the user sees nothing happen).
+   *
+   * Bound to lowercase "i" because `KeyboardEvent.key` for the I key
+   * is `"i"` when only Alt is held (`"I"` for Shift+Alt+I). The
+   * modifier guards reject every chord except pure Alt+I so
+   * Ctrl+Alt+I (AltGr on some keyboard layouts), Shift+Alt+I, and the
+   * Meta variants don't accidentally trip the toggle.
+   *
+   * The first-line altKey guard below is the critical line: the
+   * dispatch table keys on the bare letter, so without it every
+   * literal `i` typed in the search box would silently flip the
+   * toggle. Do not remove the guard.
+   */
+  i: (ctx) => {
+    if (!ctx.event.altKey) return;
+    if (ctx.event.ctrlKey || ctx.event.metaKey || ctx.event.shiftKey) return;
+    if (!ctx.isToggleRowVisible()) return;
+    ctx.event.preventDefault();
+    ctx.toggleIncludeInactive();
   },
 };
