@@ -21,10 +21,17 @@
  *                everything search and deep-link need, nothing that
  *                drifts as Zendesk grows record metadata.
  *
- * Upgrade strategy is lazy: when phase 7 introduces a new object type
- * (e.g. `automations`), it bumps the DB version constant in this file
- * and adds the store inside `onupgradeneeded`. Existing stores are
- * untouched, so upgrade is non-destructive for already-built caches.
+ * Upgrade strategy is mostly lazy: when a new object type is added, we
+ * bump the DB version constant in this file and create the new store
+ * inside `onupgradeneeded`. Pre-Phase-9 versions left existing stores
+ * untouched so upgrade was non-destructive.
+ *
+ * Phase 9 (v1.1) introduced the first destructive upgrade: v2 → v3
+ * extends the row shape of the 8 participating stores to
+ * `{id, name, active}` and clears those stores (plus their `_meta`
+ * rows) so the next prefix-search triggers a clean rebuild via the
+ * existing `zas-row--action` build-action row. No new migration UI is
+ * shown (D-06); the 4 non-participating stores are left intact (D-05).
  *
  * The whole module is a thin Promise wrapper around the native callback-
  * based IDB API. No third-party libraries.
@@ -34,9 +41,13 @@
  * Bumped when a new object store is added or any existing store's
  * structure changes. Phase 5 shipped v1 (`triggers` only). Phase 7
  * brought v2, adding the 12 additional types listed in
- * `RECORD_STORES`.
+ * `RECORD_STORES`. Phase 9 (v1.1) brought v3, extending participating
+ * object stores' rows to `{id, name, active}`; the v2→v3 upgrade
+ * destructively clears the 8 participating stores so the next prefix-
+ * search triggers a clean rebuild via the existing build-action row
+ * (no new migration UI per D-06).
  */
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 /**
  * Object stores created on first open / version upgrade.
@@ -76,11 +87,36 @@ const RECORD_STORES = [
 const META_STORE = "_meta";
 
 /**
- * Per-record row shape. Two keys, by design.
+ * Stores whose row shape extends to `{id, name, active}` in v3 (D-01).
+ * The v2→v3 upgrade destructively clears these stores AND removes
+ * their `_meta` rows so the next prefix-search renders the existing
+ * `zas-row--action` build-action row and triggers a fresh build
+ * carrying the new `active` field. Non-participating stores in
+ * `RECORD_STORES` are untouched on upgrade.
+ *
+ * @type {ReadonlyArray<string>}
+ */
+const PARTICIPATING_STORES = Object.freeze([
+  "triggers",
+  "automations",
+  "macros",
+  "views",
+  "ticket_forms",
+  "ticket_fields",
+  "user_fields",
+  "organization_fields",
+]);
+
+/**
+ * Per-record row shape. Participating routes (D-01) also carry an
+ * `active: boolean` field; non-participating routes emit only
+ * `{id, name}`. The optional `active?:` keeps both shapes
+ * type-compatible — see `object-routes.js` for the per-route opt-in.
  *
  * @typedef {Object} ObjectRecord
  * @property {number} id
  * @property {string} name
+ * @property {boolean} [active]
  */
 
 /**
@@ -172,6 +208,36 @@ const installSchema = (db) => {
 };
 
 /**
+ * Destructively clear the 8 participating stores AND remove their
+ * `_meta` rows during the v2→v3 upgrade. Runs inside
+ * `onupgradeneeded`, on the version-change transaction supplied by
+ * IDB. After this, `readMeta` returns `{builtAt: null, count: 0}` for
+ * each cleared store, which makes the existing `zas-row--action`
+ * build-action row fire on next prefix-search (D-06).
+ *
+ * Non-participating stores (groups, sla_policies, custom_roles,
+ * dynamic_content) are untouched — they keep their existing rows and
+ * `_meta` entries (D-05). The Phase 8 tier-aware rate limiter paces
+ * the subsequent rebuild (D-07).
+ *
+ * @param {IDBDatabase} db
+ *   Used only to consult `objectStoreNames` so we don't try to clear a
+ *   store that doesn't yet exist (defensive for partial-upgrade edge
+ *   cases). The upgrade transaction is the source of write authority.
+ * @param {IDBTransaction} tx
+ *   The version-change transaction sourced from `request.transaction`
+ *   in `onupgradeneeded`. Closes implicitly when the upgrade resolves.
+ * @returns {void}
+ */
+const purgeParticipatingStoresV3 = (db, tx) => {
+  PARTICIPATING_STORES.forEach((storeName) => {
+    if (!db.objectStoreNames.contains(storeName)) return;
+    tx.objectStore(storeName).clear();
+    tx.objectStore(META_STORE).delete(storeName);
+  });
+};
+
+/**
  * Open (or create) the per-tenant cache database. The first call ever
  * for a tenant fires `onupgradeneeded` and runs `installSchema`;
  * subsequent calls just resolve to the open handle.
@@ -187,8 +253,16 @@ export const openCacheDb = (tenantHost) =>
   new Promise((resolve, reject) => {
     let settled = false;
     const request = indexedDB.open(dbNameFor(tenantHost), DB_VERSION);
-    request.addEventListener("upgradeneeded", () => {
+    request.addEventListener("upgradeneeded", (event) => {
+      const ev = /** @type {IDBVersionChangeEvent} */ (event);
+      const oldVersion = ev.oldVersion;
       installSchema(request.result);
+      // v2→v3 destructive upgrade for the 8 participating stores (D-05).
+      // Skip on brand-new installs (oldVersion === 0) — nothing to clear,
+      // and the build-action row will fire naturally on first search.
+      if (oldVersion >= 1 && oldVersion < 3 && request.transaction !== null) {
+        purgeParticipatingStoresV3(request.result, request.transaction);
+      }
     });
     // `blocked` fires *while waiting* for other connections to close;
     // it is not a terminal failure — `success` may still fire later
