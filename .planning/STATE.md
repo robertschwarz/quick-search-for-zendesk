@@ -24,7 +24,7 @@ progress:
 Phase: 10 (cache-freshness-signature) — EXECUTING
 Plan: 1 of 6
 Status: Executing Phase 10
-Last activity: 2026-05-22 — Completed quick task 260522-i7j: footer cogwheel + stale on Rebuild-all row
+Last activity: 2026-05-22 — Completed quick task 260522-ilm: Options button rework (kbd shortcut, hit area, modal-close fix)
 
 **Next step:** `/gsd-discuss-phase 9` → `/gsd-plan-phase 9` → `/gsd-execute-phase 9`.
 
@@ -34,6 +34,7 @@ Last activity: 2026-05-22 — Completed quick task 260522-i7j: footer cogwheel +
 |---|-------------|------|--------|-----------|
 | 260521-ukl | README: lift Install to top; Firefox listed | 2026-05-21 | 2f4fc2c | [260521-ukl-readme-install-top](./quick/260521-ukl-readme-install-top/) |
 | 260522-i7j | Footer cogwheel popover + stale badge on Rebuild-all row | 2026-05-22 | 70fc3a8 | [260522-i7j-footer-cogwheel-stale-on-rebuild-all](./quick/260522-i7j-footer-cogwheel-stale-on-rebuild-all/) |
+| 260522-ilm | Options button rework (kbd shortcut, hit area, modal-close fix) | 2026-05-22 | 708b2fc | [260522-ilm-options-button-rework](./quick/260522-ilm-options-button-rework/) |
 
 Last activity: 2026-05-21 — v1.1 roadmap created
 
