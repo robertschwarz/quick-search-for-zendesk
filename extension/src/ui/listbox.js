@@ -86,6 +86,26 @@ const badgeSpan = () => {
 };
 
 /**
+ * Build the stale-marker badge span. Phase 10 (v1.1) inserts this between
+ * the `.zas-object-meta__text` separator and the `.zas-object-meta__action`
+ * Rebuild span on populated-cache meta rows whose builtAt is older than the
+ * per-tenant TTL. Text is hardcoded ("Stale"), set via `textContent` (not
+ * innerHTML), so there is no CSS-injection surface from caller data. Per
+ * UI-SPEC Component 1: `aria-label="stale"` (lowercase) so screen readers
+ * read the row as "Last built 5d ago, stale, Rebuild button" rather than
+ * yelling.
+ *
+ * @returns {HTMLSpanElement}
+ */
+const staleBadgeSpan = () => {
+  const s = document.createElement("span");
+  s.className = "zas-row__badge zas-row__badge--stale";
+  s.setAttribute("aria-label", "stale");
+  s.textContent = "Stale";
+  return s;
+};
+
+/**
  * Build one row LI for `entry` at position `index`.
  *
  * `mousedown` is bound (not `click`) and calls `preventDefault` so the
@@ -476,12 +496,22 @@ export const renderControlHeader = (listbox, text) => {
  * meta row lands above the rendered rows.
  *
  * @param {HTMLUListElement} listbox
- * @param {{ label: string, builtAt: string | null, onRebuild: () => void }} opts
+ * @param {{ label: string, builtAt: string | null, onRebuild: () => void, isStale?: boolean }} opts
+ *   opts.isStale (Phase 10, default false): render the amber "Stale" badge
+ *   between the separator and the Rebuild span when the cache age exceeds the
+ *   per-tenant TTL. Computed by the controller as
+ *   `(Date.now() - Date.parse(opts.builtAt)) > currentStaleDays * DAY_MS`
+ *   per UI-SPEC Interaction Contract → Read-time staleness rule. Defaults to
+ *   `false` so existing callers are unaffected.
  * @returns {void}
  */
 export const renderObjectMeta = (listbox, opts) => {
+  const isStale = opts.isStale === true;
   const meta = document.createElement("li");
   meta.className = "zas-object-meta";
+  if (isStale === true) {
+    meta.classList.add("zas-object-meta--stale");
+  }
   const label = document.createElement("span");
   label.className = "zas-object-meta__text";
   label.textContent =
@@ -501,6 +531,7 @@ export const renderObjectMeta = (listbox, opts) => {
       opts.onRebuild();
     }
   });
+  if (isStale === true) label.appendChild(staleBadgeSpan());
   label.appendChild(action);
   meta.appendChild(label);
   listbox.insertBefore(meta, listbox.firstChild);

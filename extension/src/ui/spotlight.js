@@ -255,6 +255,15 @@ export const createSpotlight = (opts) => {
    */
   let currentStaleDays = DEFAULT_STALE_DAYS;
 
+  /**
+   * Milliseconds per day for the stale-cache TTL comparison. Per UI-SPEC
+   * Interaction Contract → Read-time staleness rule:
+   * `(Date.now() - Date.parse(cache.builtAt)) > staleDays * DAY_MS`.
+   *
+   * @type {number}
+   */
+  const DAY_MS = 86_400_000;
+
   const idleSection = buildAllEntry.section;
 
   /**
@@ -676,6 +685,31 @@ export const createSpotlight = (opts) => {
   };
 
   /**
+   * Compute whether a cached builtAt timestamp is older than the per-tenant
+   * TTL. Read-time predicate per UI-SPEC Interaction Contract → Read-time
+   * staleness rule. Strictly greater than: exactly `currentStaleDays * DAY_MS`
+   * ms old is NOT stale yet.
+   *
+   * The closure captures `currentStaleDays` directly (live ref to the
+   * let-binding) — every invocation reads the current value, so a
+   * `setStaleDays` mid-session is picked up on the next render without manual
+   * cache invalidation.
+   *
+   * @param {string | null} cacheBuiltAt
+   *   The cache's builtAt ISO timestamp, or null for cold caches.
+   * @returns {boolean}
+   *   true iff builtAt is non-null AND its age exceeds the cached
+   *   `currentStaleDays` threshold. false for cold caches (cold ≠ stale per
+   *   UI-SPEC Decision Rationale #7).
+   */
+  const computeIsStale = (cacheBuiltAt) => {
+    if (cacheBuiltAt === null) return false;
+    const t = Date.parse(cacheBuiltAt);
+    if (Number.isNaN(t)) return false;
+    return (Date.now() - t) > currentStaleDays * DAY_MS;
+  };
+
+  /**
    * Render path B — object-mode for `prefix`. Branches on build state
    * and cache state in priority order:
    *
@@ -828,10 +862,12 @@ export const createSpotlight = (opts) => {
         },
       });
     }
+    const isStale = computeIsStale(cache.builtAt);
     renderObjectMeta(listbox, {
       label: route.label,
       builtAt: cache.builtAt,
       onRebuild: () => triggerBuild(prefix),
+      isStale,
     });
     // Promote the toggle row to the very top of the listbox, ABOVE the
     // meta row, per UI-SPEC placement: "First row of the listbox when
