@@ -4,7 +4,7 @@ Audience: Zendesk admins. Plain language, no jargon. Markdown supported on AMO.
 
 **Name**
 
-Zendesk Admin Shortcuts
+Quick Search for Zendesk
 
 **Summary** (≤250 chars)
 

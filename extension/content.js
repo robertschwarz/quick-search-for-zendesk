@@ -159,7 +159,7 @@ const buildFrame = (rt, onLoad) => {
   const f = document.createElement("iframe");
   f.src = rt.getURL("spotlight.html");
   f.setAttribute("aria-hidden", "true");
-  f.setAttribute("title", "Zendesk Admin Shortcuts");
+  f.setAttribute("title", "Quick Search for Zendesk");
   f.style.cssText = [
     "position:fixed",
     "inset:0",

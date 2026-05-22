@@ -1,4 +1,4 @@
-# Privacy Policy — Zendesk Admin Shortcuts
+# Privacy Policy — Quick Search for Zendesk
 
 _Last updated: 2026-05-06_
 

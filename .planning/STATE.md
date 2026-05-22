@@ -15,7 +15,7 @@ progress:
 
 # Project State
 
-**Project:** Zendesk Admin Shortcuts
+**Project:** Quick Search for Zendesk
 **Active milestone:** v1.1 — Cache & search fixes
 **Status:** v1.1 milestone shipped — PR #14 open for review
 

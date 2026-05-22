@@ -1,4 +1,4 @@
-# Zendesk Admin Shortcuts
+# Quick Search for Zendesk
 
 A tiny browser extension that adds **Alt+K** as a spotlight-style jump-to-page shortcut for the Zendesk Admin Center — and a prefix-driven object search across all 12 supported configuration types (triggers, macros, views, fields, and more).
 

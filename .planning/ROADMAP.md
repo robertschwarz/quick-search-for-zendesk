@@ -1,4 +1,4 @@
-# Roadmap — Zendesk Admin Shortcuts
+# Roadmap — Quick Search for Zendesk
 
 ## Milestones
 
@@ -17,7 +17,7 @@ Standalone (no milestone — devex / release infrastructure):
 
 # Roadmap — v1.1 Cache & search fixes
 
-**Project:** Zendesk Admin Shortcuts
+**Project:** Quick Search for Zendesk
 **Milestone:** v1.1 — Cache & search fixes
 **Granularity:** Coarse
 **Phases:** 4 (numbered 8–11, continuing from v3.0)

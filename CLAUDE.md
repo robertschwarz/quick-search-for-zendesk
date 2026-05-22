@@ -1,7 +1,7 @@
 <!-- GSD:project-start source:PROJECT.md -->
 ## Project
 
-**Zendesk Admin Shortcuts**
+**Quick Search for Zendesk**
 
 A tiny, single-purpose browser extension. Press **Alt+K** anywhere on a `*.zendesk.com` page to open a spotlight overlay, type a few letters, hit Enter — you're on the right admin page. Also handles prefix-driven object search (`trigger:`, `macro:`, `view:`, ...) against a per-tenant local IndexedDB cache.
 

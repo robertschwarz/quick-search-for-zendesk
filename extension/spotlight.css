@@ -1,4 +1,4 @@
-/* zas — Zendesk Admin Shortcuts spotlight overlay.
+/* zas — Quick Search for Zendesk spotlight overlay.
    Loaded inside the extension-origin iframe (spotlight.html), not the
    host page. The iframe element itself is positioned by content.js
    inline styles; inside, html/body are transparent so the dialog's
