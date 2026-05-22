@@ -27,6 +27,12 @@ dialog[data-test-id="zas-dialog"] {
   --zas-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
   --zas-badge-inactive-bg: rgba(0, 0, 0, 0.08);
   --zas-badge-inactive-fg: #6b7280;
+  /* Phase 10 (v1.1): amber stale-badge tokens. Distinct from --inactive grey
+     (Phase 9) and NOT the destructive red (this is a heuristic prompt, not an
+     error). See .planning/phases/10-cache-freshness-signature/10-UI-SPEC.md →
+     Color → "Why amber, not red". */
+  --zas-badge-stale-bg: rgba(217, 119, 6, 0.14);
+  --zas-badge-stale-fg: #92400e;
 }
 
 dialog[data-test-id="zas-dialog"][data-theme="dark"] {
@@ -40,6 +46,8 @@ dialog[data-test-id="zas-dialog"][data-theme="dark"] {
   --zas-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
   --zas-badge-inactive-bg: rgba(255, 255, 255, 0.08);
   --zas-badge-inactive-fg: #9ca3af;
+  --zas-badge-stale-bg: rgba(251, 191, 36, 0.18);
+  --zas-badge-stale-fg: #fbbf24;
 }
 
 dialog[data-test-id="zas-dialog"] {
@@ -215,6 +223,32 @@ dialog[data-test-id="zas-dialog"] .zas-row__badge--inactive {
 
 dialog[data-test-id="zas-dialog"] .zas-row--active .zas-row__badge--inactive,
 dialog[data-test-id="zas-dialog"] .zas-row[aria-selected="true"] .zas-row__badge--inactive {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+/* Phase 10 (v1.1): stale-cache badge on the .zas-object-meta row.
+   See .planning/phases/10-cache-freshness-signature/10-UI-SPEC.md → Component 1. */
+
+dialog[data-test-id="zas-dialog"] .zas-row__badge--stale {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--zas-badge-stale-bg);
+  color: var(--zas-badge-stale-fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  margin: 0 4px;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-row--active .zas-row__badge--stale,
+dialog[data-test-id="zas-dialog"] .zas-row[aria-selected="true"] .zas-row__badge--stale {
+  /* Defensive override: .zas-object-meta is not role="option" today, so this
+     never fires; carried for parity with --inactive and forward-compat. */
   background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
 }
