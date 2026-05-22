@@ -31,7 +31,7 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 |---|---|---|---|---|
 | 8 | Safe rate-limit default | Tier-aware pacing replaces the hardcoded 700rpm baseline; user picks tier via `rpm:N` spotlight prefix; second-429 throw suggests next-lower tier | RATE-01, RATE-02 | 3 |
 | 9 | Active vs. inactive records | Search defaults to active records; user can opt in to inactive ones in-spotlight, with clear visual distinction | STATE-01, STATE-02, STATE-03, STATE-04 | 4 |
-| 10 | Cache freshness signature | 4/6 | In Progress|  |
+| 10 | Cache freshness signature | 5/6 | In Progress|  |
 
 ## Coverage
 
@@ -90,7 +90,7 @@ This is a correctness-bug milestone, not a feature build. Phases group related f
 - [x] 10-02-PLAN.md — stale-pref.js per-tenant TTL store + CONTROL_PREFIXES.stale dispatch
 - [x] 10-03-PLAN.md — runBuild rewrite: signature-based skip; count probe for progress only
 - [x] 10-04-PLAN.md — Spotlight stale: control prefix wiring + currentStaleDays cache
-- [ ] 10-05-PLAN.md — Stale badge CSS + listbox renderObjectMeta + isStale wiring
+- [x] 10-05-PLAN.md — Stale badge CSS + listbox renderObjectMeta + isStale wiring
 - [ ] 10-06-PLAN.md — UAT checklist + human-verify sign-off
 **UI hint**: yes
 
