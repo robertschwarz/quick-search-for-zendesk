@@ -105,11 +105,11 @@ const badgeSpan = () => {
  *   (or middle-click) routes to `newTab: true`, mirroring the link-modifier
  *   convention used by the Enter keymap.
  * @param {boolean} [inactive=false]
- *   When true, append a `.zas-row__badge--inactive` span between the
- *   label and section spans (DOM order: label → badge → section). Per
- *   UI-SPEC, badge text is the literal "Inactive" with
- *   `aria-label="inactive"`. Active rows (default) get NO badge —
- *   absence of badge means active, which reduces visual noise.
+ *   When true, prepend a `.zas-row__badge--inactive` span before the
+ *   section inside `.zas-row__trailing`. Per UI-SPEC, badge text is the
+ *   literal "Inactive" with `aria-label="inactive"`. Active rows
+ *   (default) get NO badge — absence of badge means active, which
+ *   reduces visual noise.
  * @returns {HTMLLIElement}
  */
 export const buildRow = (entry, index, isActive, onSelect, inactive = false) => {
@@ -138,11 +138,15 @@ export const buildRow = (entry, index, isActive, onSelect, inactive = false) => 
   row.setAttribute("role", "option");
   row.setAttribute("aria-selected", isActive ? "true" : "false");
   row.appendChild(span("zas-row__label", entry.label));
-  // Phase 9: inactive badge sits between label and section so the flex
-  // layout reads label → badge → section. Active rows skip this entirely
-  // (no badge means active — UI-SPEC).
-  if (inactive === true) row.appendChild(badgeSpan());
-  row.appendChild(span("zas-row__section", entry.section));
+  // Phase 9: badge + section share a `.zas-row__trailing` wrapper so the
+  // top-level flex (label vs trailing) pins both trailing elements to
+  // the right edge — the badge sits immediately left of the section
+  // instead of drifting with label width.
+  const trailing = document.createElement("span");
+  trailing.className = "zas-row__trailing";
+  if (inactive === true) trailing.appendChild(badgeSpan());
+  trailing.appendChild(span("zas-row__section", entry.section));
+  row.appendChild(trailing);
   row.addEventListener("mousedown", (e) => {
     e.preventDefault();
     const newTab = e.ctrlKey || e.metaKey || e.button === 1;

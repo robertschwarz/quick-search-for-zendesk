@@ -121,9 +121,9 @@ When a row is keyboard-highlighted (`--active` / `aria-selected="true"`), the ba
 
 **Purpose:** Visually mark each inactive record in the result list so the user can tell active from inactive at a glance.
 
-**DOM:** `<span class="zas-row__badge zas-row__badge--inactive" aria-label="inactive">Inactive</span>` appended to the row, between `.zas-row__label` and `.zas-row__section` (label stays leftmost, badge sits to its right, section pushed further right).
+**DOM:** `<span class="zas-row__badge zas-row__badge--inactive" aria-label="inactive">Inactive</span>` lives inside a `.zas-row__trailing` wrapper that also holds `.zas-row__section` — badge precedes section inside the wrapper. The row's top-level flex children are therefore `.zas-row__label` (left) and `.zas-row__trailing` (right). Active rows render the same wrapper without the badge span.
 
-**Layout:** Inline-flex pill. Sits in the existing `.zas-row` flex container. Existing row uses `justify-content: space-between` with label left + section right; Phase 9 inserts the badge as a third flex child between them, with `flex: 0 0 auto`.
+**Layout:** Inline-flex pill inside an inline-flex `.zas-row__trailing` wrapper. The row's `justify-content: space-between` pins `.zas-row__label` left and `.zas-row__trailing` right; the wrapper has `gap: 8px` so the badge sits at a consistent xs-gap distance from the section text regardless of label width. Both badge and section keep `flex: 0 0 auto`.
 
 **Visual spec:**
 - Padding: 4px 8px

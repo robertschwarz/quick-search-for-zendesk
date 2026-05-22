@@ -173,6 +173,13 @@ dialog[data-test-id="zas-dialog"] .zas-row__label {
   font-weight: 500;
 }
 
+dialog[data-test-id="zas-dialog"] .zas-row__trailing {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 8px;
+}
+
 dialog[data-test-id="zas-dialog"] .zas-row__section {
   opacity: 0.7;
   font-size: 0.875em;
@@ -294,7 +301,7 @@ dialog[data-test-id="zas-dialog"] .zas-control-row--toggle {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 10px 16px;
+  padding: 5px 16px 9px;
   border-bottom: 1px solid var(--zas-border);
   cursor: default;
   user-select: none;
