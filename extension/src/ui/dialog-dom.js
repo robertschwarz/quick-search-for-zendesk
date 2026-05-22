@@ -171,20 +171,64 @@ const buildHint = (keys, label) => {
 
 
 /**
+ * Build the cogwheel button + popover menu on the footer's left side.
+ *
+ * The button is a stable affordance for control-prefix discovery: users
+ * who don't know about `rpm:` or `stale:` can click ⚙ and pick from a
+ * menu instead of typing. Selecting an item fills the searchbar with
+ * `<prefix>:` (caret at end) and triggers the input handler, which
+ * routes to control mode just as if the user had typed it.
+ *
+ * The menu itself is built empty here — `spotlight.js` populates the
+ * items from the `controlPrefixNames` registry on dialog mount, so the
+ * footer stays in sync as new prefixes are added without dialog-dom
+ * needing to know about the data layer.
+ *
+ * ARIA: `aria-haspopup="menu"` + `aria-expanded` on the button, plus
+ * `role="menu"` / `role="menuitem"` on the popover. The popover is
+ * `hidden` by default; the controller toggles `hidden` and flips
+ * `aria-expanded` together on open/close.
+ *
+ * @returns {{ wrap: HTMLSpanElement, button: HTMLButtonElement, menu: HTMLUListElement }}
+ */
+const buildFooterCog = () => {
+  const wrap = document.createElement("span");
+  wrap.className = "zas-footer__cog-wrap";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "zas-footer__cog";
+  button.setAttribute("aria-haspopup", "menu");
+  button.setAttribute("aria-expanded", "false");
+  button.setAttribute("aria-label", "Settings");
+  // U+2699 GEAR — matches the unicode-glyph idiom used by the keyboard
+  // hints (⌘ / ⏎ / ↑ / ↓), so no SVG asset is needed.
+  button.textContent = "⚙";
+  const menu = document.createElement("ul");
+  menu.className = "zas-footer__cog-menu";
+  menu.setAttribute("role", "menu");
+  menu.hidden = true;
+  wrap.appendChild(button);
+  wrap.appendChild(menu);
+  return { wrap, button, menu };
+};
+
+/**
  * Build the footer hint bar shown along the bottom of the dialog.
  *
  * Layout:
- *   left  — prefix discovery hint (visible only in static mode).
+ *   left  — settings cogwheel (⚙) opening a control-prefix popover.
  *   right — keyboard hints: Navigate, Open Link, New Tab.
  *
  * The modifier glyph adapts to platform (⌘ on Mac, "Ctrl" otherwise)
  * so the hint always matches what the user would actually press.
  *
- * @returns {HTMLElement}
+ * @returns {{ footer: HTMLElement, cogButton: HTMLButtonElement, cogMenu: HTMLUListElement }}
  */
 const buildFooter = () => {
   const footer = document.createElement("footer");
   footer.className = "zas-footer";
+
+  const cog = buildFooterCog();
 
   const right = document.createElement("span");
   right.className = "zas-footer__right";
@@ -205,8 +249,9 @@ const buildFooter = () => {
   right.appendChild(navHint);
   right.appendChild(openHint);
   right.appendChild(newTabHint);
+  footer.appendChild(cog.wrap);
   footer.appendChild(right);
-  return footer;
+  return { footer, cogButton: cog.button, cogMenu: cog.menu };
 };
 
 /**
@@ -223,11 +268,15 @@ const buildFooter = () => {
  *   listbox: HTMLUListElement,
  *   ghostFiller: HTMLSpanElement,
  *   ghostSuffix: HTMLSpanElement,
+ *   cogButton: HTMLButtonElement,
+ *   cogMenu: HTMLUListElement,
  * }}
  *   Same-named refs the controller stores in its closure. The two
  *   ghost spans are exposed so the controller can update the
  *   suggestion text on every refilter; the wrapping ghost element
- *   itself is presentational and not returned.
+ *   itself is presentational and not returned. The cog button + menu
+ *   are exposed so the controller can populate the menu items from
+ *   `controlPrefixNames` and wire toggle/select/escape behavior.
  */
 export const buildDialogElements = () => {
   const dialog = buildDialog();
@@ -235,7 +284,7 @@ export const buildDialogElements = () => {
   const { ghost, filler, suffix } = buildGhost();
   const inputWrap = buildInputWrap(input, ghost);
   const listbox = buildListbox();
-  const footer = buildFooter();
+  const { footer, cogButton, cogMenu } = buildFooter();
   dialog.appendChild(inputWrap);
   dialog.appendChild(listbox);
   dialog.appendChild(footer);
@@ -245,5 +294,7 @@ export const buildDialogElements = () => {
     listbox,
     ghostFiller: filler,
     ghostSuffix: suffix,
+    cogButton,
+    cogMenu,
   };
 };

@@ -13,7 +13,7 @@ import {
 import { commitNavigation } from "./navigation.js";
 import { buildDialogElements } from "./dialog-dom.js";
 import { wireCombobox } from "./combobox.js";
-import { parseQuery, partitionByActive } from "../data/object-search.js";
+import { parseQuery, partitionByActive, controlPrefixNames } from "../data/object-search.js";
 import { findRoute, ROUTES } from "../data/object-routes.js";
 import { tierFor, setTier, SUPPORTED_TIERS } from "../data/tier-pref.js";
 import { getStaleDays, setStaleDays, DEFAULT_STALE_DAYS, MIN_STALE_DAYS, MAX_STALE_DAYS } from "../data/stale-pref.js";
@@ -1358,6 +1358,97 @@ export const createSpotlight = (opts) => {
   };
 
   /**
+   * Populate the cogwheel popover with one menu item per registered
+   * control prefix and wire open/close/select behavior.
+   *
+   * Behavior contract:
+   *   - Click ⚙ → toggle popover. `aria-expanded` mirrors `hidden`.
+   *   - Click menu item → set input value to `<prefix>:`, place caret
+   *     at end, dispatch `input` event so the existing combobox handler
+   *     re-runs `refilter` and routes into control mode, close popover,
+   *     return focus to the input.
+   *   - Escape inside open menu → close, focus the cogwheel button.
+   *   - ArrowDown/ArrowUp inside open menu → roving focus across items.
+   *   - Click outside the menu (anywhere not in the cog wrap) → close.
+   *
+   * The `mousedown` handler on each item calls `preventDefault` so the
+   * focus stays where the controller chooses to put it, mirroring the
+   * row-select pattern in `listbox.js`.
+   *
+   * @param {HTMLButtonElement} button
+   * @param {HTMLUListElement} menu
+   * @param {HTMLInputElement} inputEl
+   * @returns {void}
+   */
+  const wireCogwheel = (button, menu, inputEl) => {
+    /** @type {(open: boolean) => void} */
+    const setOpen = (open) => {
+      menu.hidden = !open;
+      button.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+    /** @type {HTMLLIElement[]} */
+    const items = controlPrefixNames.map((prefix) => {
+      const li = document.createElement("li");
+      li.className = "zas-footer__cog-item";
+      li.setAttribute("role", "menuitem");
+      li.setAttribute("tabindex", "-1");
+      li.dataset.prefix = prefix;
+      li.textContent = prefix + ":";
+      li.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        const value = prefix + ":";
+        inputEl.value = value;
+        inputEl.setSelectionRange(value.length, value.length);
+        inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+        setOpen(false);
+        inputEl.focus();
+      });
+      menu.appendChild(li);
+      return li;
+    });
+    button.addEventListener("click", () => {
+      const isOpen = !menu.hidden;
+      setOpen(!isOpen);
+      if (!isOpen && items.length > 0) items[0].focus();
+    });
+    // Roving focus inside an open menu — ArrowDown / ArrowUp wrap, Escape
+    // closes and returns focus to the cogwheel button. Tab is allowed to
+    // exit naturally (no preventDefault) so users can keyboard-escape.
+    menu.addEventListener("keydown", (e) => {
+      if (items.length === 0) return;
+      const activeIdx = items.indexOf(/** @type {HTMLLIElement} */ (document.activeElement));
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const next = activeIdx < 0 ? 0 : (activeIdx + 1) % items.length;
+        items[next].focus();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const next = activeIdx < 0 ? items.length - 1 : (activeIdx - 1 + items.length) % items.length;
+        items[next].focus();
+      } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        if (activeIdx >= 0) {
+          items[activeIdx].dispatchEvent(new MouseEvent("mousedown"));
+        }
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+        button.focus();
+      }
+    });
+    // Outside-click handler: capture phase so it sees the click before
+    // the menu item's mousedown commits. Skip when click target is the
+    // button itself (the button's own click handler manages toggle) or
+    // any descendant of the menu (item mousedown handles selection).
+    document.addEventListener("mousedown", (e) => {
+      if (menu.hidden) return;
+      const t = /** @type {Node} */ (e.target);
+      if (button.contains(t) || menu.contains(t)) return;
+      setOpen(false);
+    }, true);
+  };
+
+  /**
    * First-open path: build DOM, store refs, wire listeners, attach to
    * the iframe document, return the dialog. Subsequent opens reuse
    * the cache.
@@ -1384,6 +1475,7 @@ export const createSpotlight = (opts) => {
         if (input !== null) refilter(input.value);
       },
     });
+    wireCogwheel(built.cogButton, built.cogMenu, input);
     return dialog;
   };
 

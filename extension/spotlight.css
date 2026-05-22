@@ -437,7 +437,10 @@ dialog[data-test-id="zas-dialog"] .zas-footer__right {
 dialog[data-test-id="zas-dialog"] .zas-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  /* v1.1: cogwheel sits at the start, hint group at the end.
+     Older layouts used `flex-end`; now we let the cog claim the
+     left and the hints stay pinned to the right. */
+  justify-content: space-between;
   gap: 16px;
   height: 36px;
   padding: 0 12px;
@@ -446,6 +449,85 @@ dialog[data-test-id="zas-dialog"] .zas-footer {
   color: var(--zas-section-fg);
   user-select: none;
   flex: 0 0 auto;
+}
+
+/* Cogwheel button + popover (v1.1 — control-prefix discovery).
+   Wrapper is `position: relative` so the popover can anchor above
+   the button without escaping the dialog's overflow clip. */
+dialog[data-test-id="zas-dialog"] .zas-footer__cog-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--zas-section-fg);
+  font-size: 14px;
+  line-height: 1;
+  border-radius: 4px;
+  cursor: pointer;
+  /* The unicode gear glyph drifts a fraction of a pixel high in some
+     fonts; nudge it back so the centerline matches the keyboard hints. */
+  transform: translateY(0.5px);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog:hover,
+dialog[data-test-id="zas-dialog"] .zas-footer__cog:focus-visible {
+  color: var(--zas-fg);
+  background: var(--zas-row-hover);
+  outline: none;
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog[aria-expanded="true"] {
+  color: var(--zas-fg);
+  background: var(--zas-row-hover);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog-menu {
+  position: absolute;
+  /* Anchor above the cog button. The footer sits at the dialog bottom,
+     so the menu opens upward; `bottom: calc(100% + 6px)` clears the
+     button by 6px. */
+  bottom: calc(100% + 6px);
+  left: 0;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  min-width: 8rem;
+  background: var(--zas-bg);
+  border: 1px solid var(--zas-border);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+  z-index: 1;
+  /* Match the row font-size so menu items read like list items, not
+     like the smaller footer-hint text. */
+  font-size: 13px;
+  color: var(--zas-fg);
+}
+
+dialog[data-test-id="zas-dialog"][data-theme="dark"] .zas-footer__cog-menu {
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog-item {
+  display: block;
+  padding: 6px 12px;
+  cursor: pointer;
+  /* Inherit color; rely on hover/focus to brighten. */
+}
+
+dialog[data-test-id="zas-dialog"] .zas-footer__cog-item:hover,
+dialog[data-test-id="zas-dialog"] .zas-footer__cog-item:focus-visible {
+  background: var(--zas-row-hover);
+  outline: none;
 }
 
 dialog[data-test-id="zas-dialog"] .zas-hint {

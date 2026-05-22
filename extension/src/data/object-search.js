@@ -157,6 +157,19 @@ const CONTROL_PREFIXES = Object.freeze({
 });
 
 /**
+ * Read-only list of control-prefix names, in registry order. Exposed
+ * so the dialog footer's settings cogwheel can build its popover from
+ * a single source of truth: when a contributor adds a third entry to
+ * `CONTROL_PREFIXES`, the cogwheel automatically picks it up — no UI
+ * file needs editing.
+ *
+ * Frozen array, frozen at module-load alongside `CONTROL_PREFIXES`.
+ *
+ * @type {ReadonlyArray<string>}
+ */
+export const controlPrefixNames = Object.freeze(Object.keys(CONTROL_PREFIXES));
+
+/**
  * Parse the user's input. Always returns a value — never throws. The
  * result is small and immutable; callers can compare `.kind` and route
  * on it.
