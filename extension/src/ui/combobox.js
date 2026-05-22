@@ -58,6 +58,11 @@ import { keyHandlers } from "./keymap.js";
  *   Phase 9: flip the include-inactive flag for the current session.
  *   The controller's implementation re-renders against the current
  *   input value so the listbox reflects the new state immediately.
+ * @property {() => void} toggleCogMenu
+ *   v1.1: open or close the Options popover anchored to the footer's
+ *   Options button. The Ctrl/Cmd+`,` handler in `keymap.js` calls this
+ *   so the keyboard shortcut and the clickable button share one
+ *   implementation in the spotlight controller.
  */
 
 /**
@@ -91,6 +96,7 @@ const buildKeyContext = (event, opts) => {
     acceptSuggestion: () => opts.acceptSuggestion(),
     isToggleRowVisible: () => opts.isToggleRowVisible(),
     toggleIncludeInactive: () => opts.toggleIncludeInactive(),
+    toggleCogMenu: () => opts.toggleCogMenu(),
   };
 };
 

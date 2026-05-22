@@ -1357,23 +1357,33 @@ export const createSpotlight = (opts) => {
     });
   };
 
+  /** @type {() => void} */
+  let toggleCogMenuRef = () => {};
+
   /**
-   * Populate the cogwheel popover with one menu item per registered
+   * Populate the Options popover with one menu item per registered
    * control prefix and wire open/close/select behavior.
    *
    * Behavior contract:
-   *   - Click ⚙ → toggle popover. `aria-expanded` mirrors `hidden`.
+   *   - Click Options button → toggle popover. `aria-expanded` mirrors
+   *     `hidden`.
    *   - Click menu item → set input value to `<prefix>:`, place caret
    *     at end, dispatch `input` event so the existing combobox handler
    *     re-runs `refilter` and routes into control mode, close popover,
    *     return focus to the input.
-   *   - Escape inside open menu → close, focus the cogwheel button.
+   *   - Escape inside open menu → close, focus the Options button.
    *   - ArrowDown/ArrowUp inside open menu → roving focus across items.
    *   - Click outside the menu (anywhere not in the cog wrap) → close.
+   *   - Ctrl/Cmd+, on the input → toggle the popover (bound via keymap).
    *
-   * The `mousedown` handler on each item calls `preventDefault` so the
-   * focus stays where the controller chooses to put it, mirroring the
-   * row-select pattern in `listbox.js`.
+   * Selection runs on `click`, not `mousedown`. The `mousedown`
+   * iteration we shipped first hid the menu before `mouseup` fired,
+   * and the synthesized `click` event then bubbled to the dialog with
+   * `target === dialog` (because the cursor coordinates were over a
+   * dialog area without children once the popover vanished), tripping
+   * the backdrop-dismiss handler. Switching to `click` keeps `target`
+   * pinned to the `<li>`, and the explicit `stopPropagation()` blocks
+   * the dialog's click listener regardless of cursor drift.
    *
    * @param {HTMLButtonElement} button
    * @param {HTMLUListElement} menu
@@ -1394,8 +1404,12 @@ export const createSpotlight = (opts) => {
       li.setAttribute("tabindex", "-1");
       li.dataset.prefix = prefix;
       li.textContent = prefix + ":";
-      li.addEventListener("mousedown", (e) => {
-        e.preventDefault();
+      li.addEventListener("click", (e) => {
+        // Stop the dialog's backdrop-dismiss click listener from firing
+        // after this handler completes — the dialog listens for clicks
+        // whose target is the dialog itself, and our menu may close
+        // mid-event leaving the cursor over an "empty" dialog area.
+        e.stopPropagation();
         const value = prefix + ":";
         inputEl.value = value;
         inputEl.setSelectionRange(value.length, value.length);
@@ -1406,13 +1420,22 @@ export const createSpotlight = (opts) => {
       menu.appendChild(li);
       return li;
     });
-    button.addEventListener("click", () => {
+    /** @type {() => void} */
+    const toggle = () => {
       const isOpen = !menu.hidden;
       setOpen(!isOpen);
       if (!isOpen && items.length > 0) items[0].focus();
+      else inputEl.focus();
+    };
+    toggleCogMenuRef = toggle;
+    button.addEventListener("click", (e) => {
+      // Same backdrop-dismiss guard as the menu items — stop the click
+      // from propagating to the dialog's click listener.
+      e.stopPropagation();
+      toggle();
     });
     // Roving focus inside an open menu — ArrowDown / ArrowUp wrap, Escape
-    // closes and returns focus to the cogwheel button. Tab is allowed to
+    // closes and returns focus to the Options button. Tab is allowed to
     // exit naturally (no preventDefault) so users can keyboard-escape.
     menu.addEventListener("keydown", (e) => {
       if (items.length === 0) return;
@@ -1427,9 +1450,7 @@ export const createSpotlight = (opts) => {
         items[next].focus();
       } else if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        if (activeIdx >= 0) {
-          items[activeIdx].dispatchEvent(new MouseEvent("mousedown"));
-        }
+        if (activeIdx >= 0) items[activeIdx].click();
       } else if (e.key === "Escape") {
         e.preventDefault();
         setOpen(false);
@@ -1463,6 +1484,7 @@ export const createSpotlight = (opts) => {
     ghostSuffix = built.ghostSuffix;
     wireDialogChrome(dialog);
     document.body.appendChild(dialog);
+    wireCogwheel(built.cogButton, built.cogMenu, input);
     wireCombobox({
       input, listbox, refilter, selectAt,
       getFiltered: () => filtered,
@@ -1474,8 +1496,8 @@ export const createSpotlight = (opts) => {
         includeInactive = !includeInactive;
         if (input !== null) refilter(input.value);
       },
+      toggleCogMenu: () => toggleCogMenuRef(),
     });
-    wireCogwheel(built.cogButton, built.cogMenu, input);
     return dialog;
   };
 

@@ -461,22 +461,23 @@ dialog[data-test-id="zas-dialog"] .zas-footer__cog-wrap {
 }
 
 dialog[data-test-id="zas-dialog"] .zas-footer__cog {
+  /* The Options button visually mirrors the keyboard-hint chip groups
+     on the right — kbd caps + label — and is itself a clickable hint
+     chip. A 28px height + 4px/8px padding gives a comfortably-clickable
+     hit area without overpowering the footer. */
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
+  gap: 6px;
+  height: 28px;
+  padding: 0 8px;
   border: 0;
   background: transparent;
   color: var(--zas-section-fg);
-  font-size: 14px;
+  font: inherit;
+  font-size: 11px;
   line-height: 1;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
-  /* The unicode gear glyph drifts a fraction of a pixel high in some
-     fonts; nudge it back so the centerline matches the keyboard hints. */
-  transform: translateY(0.5px);
 }
 
 dialog[data-test-id="zas-dialog"] .zas-footer__cog:hover,

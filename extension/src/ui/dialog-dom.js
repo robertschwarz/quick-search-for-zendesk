@@ -171,13 +171,14 @@ const buildHint = (keys, label) => {
 
 
 /**
- * Build the cogwheel button + popover menu on the footer's left side.
+ * Build the Options button + popover menu on the footer's left side.
  *
- * The button is a stable affordance for control-prefix discovery: users
- * who don't know about `rpm:` or `stale:` can click ⚙ and pick from a
- * menu instead of typing. Selecting an item fills the searchbar with
- * `<prefix>:` (caret at end) and triggers the input handler, which
- * routes to control mode just as if the user had typed it.
+ * Visually the button mirrors the right-side keyboard-hint chips (kbd
+ * caps + label) — `[Ctrl][,] Options` (or `[⌘][,] Options` on Mac) —
+ * so the keyboard shortcut is discoverable next to the affordance that
+ * triggers it. Tradeoff vs. the tiny ⚙ icon we shipped first: bigger
+ * hit area, clearer intent, and the binding is documented inline rather
+ * than hidden behind a tooltip.
  *
  * The menu itself is built empty here — `spotlight.js` populates the
  * items from the `controlPrefixNames` registry on dialog mount, so the
@@ -199,10 +200,18 @@ const buildFooterCog = () => {
   button.className = "zas-footer__cog";
   button.setAttribute("aria-haspopup", "menu");
   button.setAttribute("aria-expanded", "false");
-  button.setAttribute("aria-label", "Settings");
-  // U+2699 GEAR — matches the unicode-glyph idiom used by the keyboard
-  // hints (⌘ / ⏎ / ↑ / ↓), so no SVG asset is needed.
-  button.textContent = "⚙";
+  button.setAttribute("aria-label", "Options");
+  // Build the kbd chip group inline: `[mod][,]` + " Options" label.
+  // Mirrors `buildHint(...)` structurally so the visual treatment lands
+  // identical to the right-side keyboard hints — the button is a hint
+  // chip that also happens to be clickable.
+  const modGlyph = isMacPlatform() ? "⌘" : "Ctrl";
+  button.appendChild(buildKbd(modGlyph, "zas-kbd--mod"));
+  button.appendChild(buildKbd(","));
+  const label = document.createElement("span");
+  label.className = "zas-hint__label";
+  label.textContent = "Options";
+  button.appendChild(label);
   const menu = document.createElement("ul");
   menu.className = "zas-footer__cog-menu";
   menu.setAttribute("role", "menu");

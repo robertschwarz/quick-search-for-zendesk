@@ -57,6 +57,10 @@
  * @property {() => void} toggleIncludeInactive
  *   Phase 9: flip the include-inactive flag for the current session
  *   and re-render. Called by the Alt+I handler.
+ * @property {() => void} toggleCogMenu
+ *   v1.1: open / close the footer Options popover. Called by the
+ *   Ctrl/Cmd+`,` handler so the keyboard shortcut and the on-screen
+ *   button share a single implementation in the spotlight controller.
  */
 
 /**
@@ -146,5 +150,26 @@ export const keyHandlers = {
     if (!ctx.isToggleRowVisible()) return;
     ctx.event.preventDefault();
     ctx.toggleIncludeInactive();
+  },
+
+  /**
+   * Toggle the footer Options popover. Bound to Ctrl+, on Win/Linux
+   * and Cmd+, on Mac — the on-screen Options button surfaces the
+   * matching glyph in its kbd chip group.
+   *
+   * Modifier guard requires exactly one of Ctrl or Cmd (not both, not
+   * Alt, not Shift) so the binding does not collide with browser-level
+   * combos. On Mac, Cmd+, normally opens the browser's preferences;
+   * `preventDefault` suppresses that default within the iframe-hosted
+   * spotlight. The browser may still intercept Cmd+, in some Chromium
+   * builds before the event reaches us — if that becomes a practical
+   * problem we can rebind to a non-reserved chord, but the consensus
+   * convention is worth preserving here.
+   */
+  ",": (ctx) => {
+    if (ctx.event.altKey || ctx.event.shiftKey) return;
+    if (ctx.event.ctrlKey === ctx.event.metaKey) return; // require exactly one
+    ctx.event.preventDefault();
+    ctx.toggleCogMenu();
   },
 };
